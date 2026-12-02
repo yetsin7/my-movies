@@ -222,7 +222,7 @@ class Library {
 
       const id = hash(filePath.toLowerCase());
       const cached = previous.get(filePath.toLowerCase());
-      const unchanged = cached &&
+      const unchanged = cached?.streams?.video?.length &&
         Number(cached.modifiedAt) === Number(stat.mtimeMs) &&
         Number(cached.fileSizeOnDisk || cached.size || 0) === Number(stat.size);
 
@@ -297,6 +297,16 @@ class Library {
   }
 
   /**
+   * Refreshes entries saved by an earlier scanner that lost their stream metadata.
+   * Playback can recover without a full library scan.
+   */
+  async findForPlayback(id) {
+    const movie = this.find(id);
+    if (!movie || movie.streams?.video?.length) return movie;
+    return await this.openExternal(movie.path) || movie;
+  }
+
+  /**
    * Prepares a single video opened from outside the library (Explorer's
    * "Open with", drag onto the exe, command line). It is played and its
    * progress is remembered, but it is not added to the library or its folders.
@@ -310,9 +320,10 @@ class Library {
 
     const id = hash(resolved.toLowerCase());
     const known = this.state.movies.find((movie) => movie.id === id);
-    if (known) return known;
+    if (known?.streams?.video?.length) return known;
 
     const info = await probe(resolved, this.ffprobePath);
+    if (known && !info.streams.video.length) return known;
     const title = resolveTitle(info.tags?.title, resolved);
     const movie = {
       id,
@@ -332,10 +343,20 @@ class Library {
       year: detectYear(title, path.basename(resolved)),
       favorite: Boolean(this.state.favorites[id]),
       progress: this.state.progress[id] || null,
-      frames: [],
+      frames: known?.frames || [],
+      framesVersion: known?.framesVersion,
       playableSubtitles: []
     };
     movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
+    const libraryEntry = this.state.movies.find((entry) => entry.id === id);
+    if (libraryEntry) {
+      if (libraryEntry.streams?.video?.length) return libraryEntry;
+      Object.assign(libraryEntry, movie, {
+        favorite: Boolean(this.state.favorites[id]),
+        progress: this.state.progress[id] || null
+      });
+      return libraryEntry;
+    }
     this.external.set(id, movie);
     return movie;
   }

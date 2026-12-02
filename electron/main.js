@@ -253,7 +253,7 @@ ipcMain.handle('library:remove-folder', async (_event, folder) => {
   return publicState();
 });
 
-ipcMain.handle('movie:info',(_event, id) => publicMovie(library.find(id)));
+ipcMain.handle('movie:info', async (_event, id) => publicMovie(await library.findForPlayback(id)));
 
 ipcMain.handle('movie:audio-stream-url', (_event, id, trackIndex, startSeconds) => {
   const movie = typeof id === 'string' && /^[a-f0-9]{40}$/.test(id) ? library.find(id) : null;

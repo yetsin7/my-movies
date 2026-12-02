@@ -52,11 +52,19 @@ function openDetails(movie){
 }
 
 function showPlaybackNotice(message,type='info'){const el=$('playbackNotice');el.textContent=message;el.className='playback-notice '+type;clearTimeout(showPlaybackNotice.timer);showPlaybackNotice.timer=setTimeout(()=>el.classList.add('hidden'),5200)}
+/** Opens a movie and refreshes incomplete stream metadata before selecting its audio path. */
 async function playMovie(movie){
+  state.playbackRequest?.abort();
+  const request=new AbortController();
+  state.playbackRequest=request;
   state.activeMovie=movie;
   state.audioRequest++;
+  state.audioGateResume=false;
+  state.wantPlaying=false;
   state.externalAudio=false;
-  state.selectedAudioTrack=movie.defaultAudioTrack||0;
+  videoPlayer.pause();
+  videoPlayer.removeAttribute('src');
+  videoPlayer.load();
   audioPlayer.pause();
   audioPlayer.removeAttribute('src');
   audioPlayer.load();
@@ -67,9 +75,22 @@ async function playMovie(movie){
   $('playerTitle').textContent=movie.title;
   playerOverlay.classList.remove('hidden');
   document.body.style.overflow='hidden';
+  if(!movie.streams?.video?.length){
+    try{
+      movie=await window.myMovies.getMediaInfo(movie.id)||movie;
+    }catch(error){
+      console.warn('Could not refresh playback metadata:',error);
+    }
+    if(request.signal.aborted)return;
+    state.activeMovie=movie;
+  }
+  state.selectedAudioTrack=movie.defaultAudioTrack||0;
   await prepareSubtitles(movie);
-  if(state.activeMovie?.id!==movie.id)return;
-  videoPlayer.addEventListener('loadedmetadata',()=>{resumeOnce();prepareAudioTracks(movie)},{once:true});
+  if(request.signal.aborted)return;
+  videoPlayer.addEventListener('loadedmetadata',()=>{
+    resumeOnce();
+    prepareAudioTracks(movie);
+  },{once:true,signal:request.signal});
   videoPlayer.src=movie.mediaUrl;
   const audioCodec=movie.streams?.audio?.[state.selectedAudioTrack]?.codec;
   const needsExternalAudio=movie.requiresAudioTranscode&&!['aac','mp3','opus','vorbis','flac'].includes(String(audioCodec||'').toLowerCase());
@@ -79,7 +100,13 @@ async function playMovie(movie){
     await startExternalAudio(movie,state.selectedAudioTrack,resumeAt,true);
     return;
   }
-  try{await videoPlayer.play()}catch{showPlaybackNotice('No se pudo iniciar este archivo. Puede usar un codec que Chromium no decodifica de forma nativa.','error')}
+  try{
+    await videoPlayer.play();
+  }catch(error){
+    if(!request.signal.aborted&&error.name!=='AbortError'){
+      showPlaybackNotice(window.I18n.t('videoPlaybackFailed'),'error');
+    }
+  }
   updatePlayIcon();
 }
 state.audioRequest=0;state.audioOffset=0;state.audioRestartedAt=0;state.audioGateResume=false;state.wantPlaying=false;state.audioStalledSince=0;
@@ -138,7 +165,11 @@ async function startExternalAudio(movie,trackIndex,startAt,autoplay){
         if(stale())return;
         await waitForAudioClock();
         if(stale())return;
-        await videoPlayer.play().catch(error=>{if(!stale()&&error.name!=='AbortError')showPlaybackNotice('No se pudo iniciar este archivo. Puede usar un codec que Chromium no decodifica de forma nativa.','error')});
+        await videoPlayer.play().catch(error=>{
+          if(stale()||error.name==='AbortError')return;
+          audioPlayer.pause();
+          showPlaybackNotice(window.I18n.t('videoPlaybackFailed'),'error');
+        });
       }finally{if(!stale())state.audioStarting=false}
     }
     // A newer request owns the shared flags now: touching them here would erase its intent to play.
@@ -169,10 +200,7 @@ function recoverExternalAudio(){
 // - The stream cannot seek, so a large drift restarts it at the video position.
 function syncExternalAudio(){
   if(!state.externalAudio||state.audioStarting||!audioPlayer.getAttribute('src'))return;
-  if(videoPlayer.error){
-    if(audioPlayer.paused&&audioPlayer.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA)audioPlayer.play().catch(()=>{});
-    return;
-  }
+  if(videoPlayer.error){audioPlayer.pause();return}
   if(videoPlayer.paused||videoPlayer.seeking||videoPlayer.readyState<HTMLMediaElement.HAVE_FUTURE_DATA){audioPlayer.pause();state.audioStalledSince=0;return}
   if(audioPlayer.readyState<HTMLMediaElement.HAVE_FUTURE_DATA){
     if(!state.audioStalledSince)state.audioStalledSince=Date.now();
@@ -190,7 +218,8 @@ function syncExternalAudio(){
 function resumeOnce(){const p=state.activeMovie?.progress;if(p?.seconds&&p.seconds<videoPlayer.duration*.95)videoPlayer.currentTime=p.seconds}
 async function prepareSubtitles(movie){[...videoPlayer.querySelectorAll('track')].forEach(t=>t.remove());subtitleSelect.innerHTML='<option value="">Subtítulos: desactivados</option>';(movie.playableSubtitles||[]).forEach((sub,index)=>{const track=document.createElement('track');track.kind='subtitles';track.label=sub.label;track.srclang=sub.language||'und';track.src=sub.url;videoPlayer.appendChild(track);const option=document.createElement('option');option.value=String(index);option.textContent=humanLanguage(sub.language)+' · '+sub.label;subtitleSelect.appendChild(option)});$('subtitleButton').classList.toggle('disabled',!(movie.playableSubtitles||[]).length)}
 function prepareAudioTracks(movie){audioSelect.innerHTML='';const tracks=videoPlayer.audioTracks;if(state.externalAudio||!tracks||!tracks.length){if(!state.externalAudio&&movie.streams?.audio?.length<2){audioSelect.classList.add('hidden');return}movie.streams.audio.forEach((meta,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent='Audio · '+humanLanguage(meta.language)+(meta.codec?' · '+meta.codec.toUpperCase():'');audioSelect.appendChild(option)});audioSelect.value=String(state.selectedAudioTrack);audioSelect.classList.toggle('hidden',movie.streams.audio.length<2);return}let selected=-1;for(let i=0;i<tracks.length;i++){const option=document.createElement('option');option.value=String(i);const meta=movie.streams?.audio?.[i];option.textContent='Audio · '+humanLanguage(meta?.language)+(meta?.codec?' · '+meta.codec.toUpperCase():'');audioSelect.appendChild(option);if(tracks[i].enabled)selected=i}if(selected<0){tracks[0].enabled=true;selected=0}audioSelect.value=String(selected);audioSelect.classList.toggle('hidden',tracks.length<2)}
-function closePlayer(){if(!state.activeMovie)return;window.PlayerContextMenu?.close();state.audioRequest++;state.audioGateResume=false;saveProgress();videoPlayer.pause();audioPlayer.pause();audioPlayer.removeAttribute('src');audioPlayer.load();state.externalAudio=false;videoPlayer.muted=state.muted;videoPlayer.removeAttribute('src');videoPlayer.load();videoPlayer.style.objectFit='contain';videoPlayer.playbackRate=1;audioPlayer.playbackRate=1;playerOverlay.classList.add('hidden');$('playbackNotice').classList.add('hidden');document.body.style.overflow='';state.activeMovie=null;render()}
+/** Cancels pending playback setup and releases both media elements. */
+function closePlayer(){if(!state.activeMovie)return;window.PlayerContextMenu?.close();state.playbackRequest?.abort();state.audioRequest++;state.audioGateResume=false;state.wantPlaying=false;if(videoPlayer.readyState>=HTMLMediaElement.HAVE_METADATA)saveProgress();videoPlayer.pause();audioPlayer.pause();audioPlayer.removeAttribute('src');audioPlayer.load();state.externalAudio=false;videoPlayer.muted=state.muted;videoPlayer.removeAttribute('src');videoPlayer.load();videoPlayer.style.objectFit='contain';videoPlayer.playbackRate=1;audioPlayer.playbackRate=1;playerOverlay.classList.add('hidden');$('playbackNotice').classList.add('hidden');document.body.style.overflow='';state.activeMovie=null;render()}
 function saveProgress(){if(!state.activeMovie||!Number.isFinite(videoPlayer.currentTime))return;window.myMovies.setProgress(state.activeMovie.id,videoPlayer.currentTime,videoPlayer.duration||state.activeMovie.duration);state.activeMovie.progress={seconds:videoPlayer.currentTime,duration:videoPlayer.duration||state.activeMovie.duration}}
 function updatePlayIcon(){$('playPause').textContent=videoPlayer.paused?'▶':'❚❚'}
 function updateMuteButton(){$('muteButton').textContent=state.muted?'🔇':'🔊'}

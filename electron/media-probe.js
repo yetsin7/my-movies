@@ -7,7 +7,7 @@ const VIDEO_EXTENSIONS = new Set([
   '.mp4', '.mkv', '.mov', '.m4v', '.avi', '.webm', '.wmv', '.flv', '.mpeg',
   '.mpg', '.ts', '.m2ts', '.mts', '.ogv'
 ]);
-const { SUBTITLE_EXTENSIONS, prepareSubtitles } = require('./subtitle-probe');
+const { SUBTITLE_EXTENSIONS, TEXT_SUBTITLE_CODECS, prepareSubtitles } = require('./subtitle-probe');
 
 /**
  * Executes a binary executable with arguments and returns stdout.
@@ -241,7 +241,8 @@ async function probe(filePath, ffprobePath) {
       streams,
       hdr: detectHdr(streams.video[0])
     };
-  } catch {
+  } catch (error) {
+    console.warn('Could not probe media:', error.message);
     return {
       duration: 0,
       size: 0,

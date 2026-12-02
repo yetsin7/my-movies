@@ -8,6 +8,7 @@ const DICTIONARIES = {
     // Player controls & context menu
     play: 'Reproducir',
     pause: 'Pausar',
+    videoPlaybackFailed: 'El reproductor no pudo abrir este archivo de video.',
     rewind10: 'Retroceder 10 s',
     forward10: 'Adelantar 10 s',
     audioTracks: 'Pistas de audio',
@@ -50,6 +51,7 @@ const DICTIONARIES = {
     // Player controls & context menu
     play: 'Play',
     pause: 'Pause',
+    videoPlaybackFailed: 'The player could not open this video file.',
     rewind10: 'Rewind 10s',
     forward10: 'Forward 10s',
     audioTracks: 'Audio tracks',
