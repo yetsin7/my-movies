@@ -71,9 +71,13 @@ pnpm install
 pnpm start
 ```
 
-Para crear el instalador `.dmg`: `pnpm run dist:mac`. Debe ejecutarse en una Mac y empaqueta para la arquitectura de esa Mac (Apple Silicon o Intel), porque FFmpeg y FFprobe se instalan por arquitectura. El resultado estará en `dist/`. El `.dmg` no está firmado ni notarizado: la primera vez, abre la app con clic derecho → *Abrir*.
+Para crear el instalador `.dmg`: `pnpm run dist:mac`. Debe ejecutarse en una Mac y empaqueta para la arquitectura de esa Mac (Apple Silicon o Intel). FFmpeg no va dentro del `.dmg`: debe estar instalado en la Mac (ver más abajo). El resultado estará en `dist/`. El `.dmg` no está firmado ni notarizado: la primera vez, abre la app con clic derecho → *Abrir*.
 
 En macOS la ventana usa los botones nativos arriba a la izquierda y «Abrir con Mau Movies» funciona desde Finder. El empaquetado para macOS aún no se ha probado en una Mac real.
+
+### FFmpeg en macOS
+
+En macOS instala FFmpeg con Homebrew (`brew install ffmpeg`). La app busca `ffmpeg` y `ffprobe` en `/opt/homebrew/bin`, `/usr/local/bin` y `/opt/local/bin`, además del `PATH`. Esto es necesario porque una app abierta desde Finder o el Dock no hereda el `PATH` de la terminal.
 
 ### FFmpeg
 

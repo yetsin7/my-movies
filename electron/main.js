@@ -93,7 +93,7 @@ function getFfmpegPath() {
     'ffmpeg.exe'
   );
   if (fs.existsSync(defaultWinGet)) return defaultWinGet;
-  return 'ffmpeg';
+  return findMacBinary('ffmpeg') || 'ffmpeg';
 }
 
 function getFfprobePath() {
@@ -110,7 +110,16 @@ function getFfprobePath() {
     'ffprobe.exe'
   );
   if (fs.existsSync(defaultWinGet)) return defaultWinGet;
-  return 'ffprobe';
+  return findMacBinary('ffprobe') || 'ffprobe';
+}
+
+// An app launched from Finder or the Dock does not inherit the shell PATH, so Homebrew and MacPorts
+// binaries are invisible to a bare 'ffmpeg': look in their standard install folders instead.
+function findMacBinary(name) {
+  if (!IS_MAC) return null;
+  return ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
+    .map((dir) => path.join(dir, name))
+    .find((candidate) => fs.existsSync(candidate)) || null;
 }
 
 function unpacked(binaryPath) {
