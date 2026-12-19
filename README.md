@@ -60,6 +60,25 @@ pnpm start
 
 Para crear el instalador Windows: `pnpm run dist`. El resultado estará en `dist\`.
 
+## Ejecutar y empaquetar en macOS
+
+Mismos requisitos (Node.js 22 o superior y PNPM 11). Desde el código fuente:
+
+```sh
+git clone https://github.com/yetsin7/my-movies.git
+cd my-movies
+pnpm install
+pnpm start
+```
+
+Para crear el instalador `.dmg`: `pnpm run dist:mac`. Debe ejecutarse en una Mac y empaqueta para la arquitectura de esa Mac (Apple Silicon o Intel). FFmpeg no va dentro del `.dmg`: debe estar instalado en la Mac (ver más abajo). El resultado estará en `dist/`. El `.dmg` no está firmado ni notarizado: la primera vez, abre la app con clic derecho → *Abrir*.
+
+En macOS la ventana usa los botones nativos arriba a la izquierda y «Abrir con Mau Movies» funciona desde Finder. El empaquetado para macOS aún no se ha probado en una Mac real.
+
+### FFmpeg en macOS
+
+En macOS instala FFmpeg con Homebrew (`brew install ffmpeg`). La app busca `ffmpeg` y `ffprobe` en `/opt/homebrew/bin`, `/usr/local/bin` y `/opt/local/bin`, además del `PATH`. Esto es necesario porque una app abierta desde Finder o el Dock no hereda el `PATH` de la terminal.
+
 ### FFmpeg
 
 My Movies usa FFmpeg y FFprobe del sistema para analizar videos y generar miniaturas. Búscalos primero en `%LOCALAPPDATA%\Microsoft\WinGet\Links` y después en el `PATH`. Si no los tienes:

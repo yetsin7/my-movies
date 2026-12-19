@@ -8,6 +8,14 @@ const { VIDEO_EXTENSIONS, createAudioCompatibleCopy, defaultAudioTrack, needsAud
 
 const APP_ID = 'com.mymovies.desktop';
 const WINDOW_ICON = path.join(__dirname, '..', 'src', 'assets', 'icon.png');
+const IS_MAC = process.platform === 'darwin';
+
+// macOS draws its traffic-light buttons over the top-left corner (Windows draws its controls at the
+// top-right, which styles.css already handles): shift the topbar and the player's close button clear of them.
+const MAC_WINDOW_CSS = `
+  .topbar{padding-left:max(4vw,92px)}
+  .player-top{left:96px}
+`;
 
 let mainWindow;
 let library;
@@ -41,7 +49,10 @@ function videoPathFromArgs(argv) {
 }
 
 async function openFromArgs(argv) {
-  const filePath = videoPathFromArgs(argv);
+  await openVideoPath(videoPathFromArgs(argv));
+}
+
+async function openVideoPath(filePath) {
   if (!filePath) return;
   // Window or library not ready yet: createWindow flushes this after load.
   if (!library || !mainWindow || mainWindow.webContents.isLoading()) {
@@ -50,6 +61,14 @@ async function openFromArgs(argv) {
   }
   await sendExternalMovie(filePath);
 }
+
+// macOS hands "Open with" / double-click / Dock-drop files to the running app through this event, not through argv.
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (!VIDEO_EXTENSIONS.has(path.extname(filePath).toLowerCase()) || !fs.existsSync(filePath)) return;
+  if (mainWindow) mainWindow.show();
+  openVideoPath(filePath);
+});
 
 async function sendExternalMovie(filePath) {
   try {
@@ -74,7 +93,7 @@ function getFfmpegPath() {
     'ffmpeg.exe'
   );
   if (fs.existsSync(defaultWinGet)) return defaultWinGet;
-  return 'ffmpeg';
+  return findMacBinary('ffmpeg') || 'ffmpeg';
 }
 
 function getFfprobePath() {
@@ -91,7 +110,16 @@ function getFfprobePath() {
     'ffprobe.exe'
   );
   if (fs.existsSync(defaultWinGet)) return defaultWinGet;
-  return 'ffprobe';
+  return findMacBinary('ffprobe') || 'ffprobe';
+}
+
+// An app launched from Finder or the Dock does not inherit the shell PATH, so Homebrew and MacPorts
+// binaries are invisible to a bare 'ffmpeg': look in their standard install folders instead.
+function findMacBinary(name) {
+  if (!IS_MAC) return null;
+  return ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
+    .map((dir) => path.join(dir, name))
+    .find((candidate) => fs.existsSync(candidate)) || null;
 }
 
 function unpacked(binaryPath) {
@@ -165,12 +193,16 @@ async function createWindow() {
     minWidth: 1050,
     minHeight: 680,
     backgroundColor: '#090909',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#090909',
-      symbolColor: '#f5f5f5',
-      height: 42
-    },
+    ...(IS_MAC
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } }
+      : {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: '#090909',
+            symbolColor: '#f5f5f5',
+            height: 42
+          }
+        }),
     show: false,
     icon: nativeImage.createFromPath(WINDOW_ICON),
     webPreferences: {
@@ -182,6 +214,7 @@ async function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  if (IS_MAC) mainWindow.webContents.on('did-finish-load', () => mainWindow.webContents.insertCSS(MAC_WINDOW_CSS));
   await mainWindow.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   if (pendingOpenPath) {
     const filePath = pendingOpenPath;
@@ -192,7 +225,8 @@ async function createWindow() {
 
 app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
-  pendingOpenPath = videoPathFromArgs(process.argv);
+  // Keep a file that macOS already delivered through "open-file" before the app was ready.
+  pendingOpenPath = videoPathFromArgs(process.argv) || pendingOpenPath;
   const userData = app.getPath('userData');
   ffmpegPath = getFfmpegPath();
   audioCacheDir = path.join(userData, 'audio-cache');
