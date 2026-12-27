@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: blob: http://127.0.0.1:*; script-src 'self';" />
-  <title>My Movies</title>
+  <title>Netplix</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header id="topbar" class="topbar">
-    <div class="brand" aria-label="My Movies">
+    <div class="brand" aria-label="Netplix">
       <img class="brand-logo" src="./assets/logo.svg" alt="" width="35" height="35" />
-      <div class="brand-copy"><strong>MY MOVIES</strong><small>LOCAL CINEMA</small></div>
+      <div class="brand-copy"><strong>NETPLIX</strong><small>LOCAL CINEMA</small></div>
     </div>
     <nav aria-label="Navegación principal">
       <button class="nav-link active" data-view="home">Inicio</button>
@@ -33,10 +33,10 @@
     <section id="emptyState" class="empty hidden">
       <div class="empty-glow"></div>
       <div class="empty-card">
-        <img class="brand-logo big" src="./assets/logo.svg" alt="My Movies" width="84" height="84" />
+        <img class="brand-logo big" src="./assets/logo.svg" alt="Netplix" width="84" height="84" />
         <span class="eyebrow">TU BIBLIOTECA · TU EQUIPO · TU CINE</span>
         <h1>Todo tu cine,<br><span>en un solo lugar.</span></h1>
-        <p>Selecciona tus carpetas de películas. My Movies las organizará, creará vistas previas cinematográficas y recordará exactamente dónde te quedaste.</p>
+        <p>Selecciona tus carpetas de películas. Netplix las organizará, creará vistas previas cinematográficas y recordará exactamente dónde te quedaste.</p>
         <div class="empty-actions">
           <button id="emptyLibraryButton" class="primary large">Elegir carpetas</button>
           <span>100% local · Sin subir archivos</span>
@@ -114,11 +114,14 @@
   </dialog>
 
   <section id="playerOverlay" class="player-overlay hidden">
+    <div id="playerStage" class="player-stage">
     <video id="videoPlayer" playsinline></video>
+    <div id="adjustHud" class="adjust-hud hidden" role="status"></div>
     <div id="playerFeedback" class="player-feedback hidden" aria-hidden="true">
       <span id="feedbackIcon" class="feedback-icon">▶</span>
     </div>
     <div id="playerShade" class="player-shade"></div>
+    </div>
     <div id="playbackNotice" class="playback-notice hidden"></div>
     <div class="player-top">
       <button id="playerClose" class="player-close" aria-label="Volver">←</button>
@@ -146,8 +149,15 @@
           <select id="audioSelect" class="track-select hidden" aria-label="Pista de audio"></select>
           <button id="subtitleButton" class="control-pill">CC</button>
           <select id="subtitleSelect" class="track-select"><option value="">Subtítulos</option></select>
+          <button id="sizeButton" class="control-pill" title="Tamaño de pantalla (+ / −)">TAMAÑO</button>
           <button id="fullscreenButton" aria-label="Pantalla completa">⛶</button>
         </div>
+      </div>
+      <div id="sizePanel" class="size-panel hidden">
+        <label>Tamaño <output id="sizeValue">100%</output><input id="sizeSlider" type="range" min="30" max="100" step="1" value="100" /></label>
+        <label>Mover a los lados<input id="posXSlider" type="range" min="-100" max="100" step="1" value="0" /></label>
+        <label>Mover arriba / abajo<input id="posYSlider" type="range" min="-100" max="100" step="1" value="0" /></label>
+        <button id="sizeReset">Tamaño original (100%)</button>
       </div>
     </div>
   </section>
@@ -155,5 +165,6 @@
   <script src="./i18n.js"></script>
   <script src="./player-context-menu.js"></script>
   <script src="./renderer.js"></script>
+  <script src="./player-adjust.js"></script>
 </body>
 </html>

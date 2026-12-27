@@ -6,7 +6,7 @@ const { Library } = require('./library');
 const { createAudioStreamServer } = require('./audio-stream');
 const { VIDEO_EXTENSIONS, createAudioCompatibleCopy, defaultAudioTrack, needsAudioTranscode } = require('./media-probe');
 
-const APP_ID = 'com.mymovies.desktop';
+const APP_ID = 'com.mau.movies';
 const WINDOW_ICON = path.join(__dirname, '..', 'src', 'assets', 'icon.png');
 const IS_MAC = process.platform === 'darwin';
 
