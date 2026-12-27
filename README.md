@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/assets/logo.svg" alt="My Movies" width="120" />
+  <img src="src/assets/logo.svg" alt="Netplix" width="120" />
 </p>
 
-# My Movies
+# Netplix
 
 Aplicación de escritorio local construida con Electron para organizar y reproducir películas almacenadas en tu propia computadora. La experiencia visual está inspirada en los patrones premium de servicios de streaming, con identidad propia y funcionamiento completamente local.
 
@@ -24,6 +24,8 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Mi lista / favoritos.
 - Recientes, alta definición, HDR, películas largas y continuar viendo.
 - Progreso persistente y reanudación automática.
+- Ajuste de tamaño y posición de la imagen para proyector (solo cambia la película, los controles quedan fijos y el fondo en negro puro; botón TAMAÑO, teclas `+` `−` `0` o pellizco en el touchpad); se recuerda entre sesiones.
+- Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`.
 - Reproductor integrado con play/pause, ±10 s, seek, mute y fullscreen.
 - Conversión automática de subtítulos externos SRT/ASS/SSA a WebVTT.
 - Extracción automática a WebVTT de subtítulos embebidos de texto compatibles.
@@ -32,7 +34,7 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Audio AC3, E-AC3 y DTS en streaming: se convierte al vuelo a AAC estéreo con volumen equilibrado, manteniendo el video original y sincronizado.
 - Avisos claros cuando un codec no puede reproducirse con el motor integrado.
 - Persistencia de biblioteca, favoritos, progreso y caché en el directorio de datos de Electron.
-- «Abrir con My Movies»: clic derecho sobre cualquier video (MP4, MKV, AVI…) → *Abrir con* → My Movies, o doble clic tras elegirla como predeterminada. El video se reproduce al instante sin añadirlo a tu biblioteca.
+- «Abrir con Netplix»: clic derecho sobre cualquier video (MP4, MKV, AVI…) → *Abrir con* → Netplix, o doble clic tras elegirla como predeterminada. El video se reproduce al instante sin añadirlo a tu biblioteca.
 - Empaquetado para Windows con electron-builder.
 
 ## Ejecutar en Windows con PNPM
@@ -60,9 +62,28 @@ pnpm start
 
 Para crear el instalador Windows: `pnpm run dist`. El resultado estará en `dist\`.
 
+## Ejecutar y empaquetar en macOS
+
+Mismos requisitos (Node.js 22 o superior y PNPM 11). Desde el código fuente:
+
+```sh
+git clone https://github.com/yetsin7/my-movies.git
+cd my-movies
+pnpm install
+pnpm start
+```
+
+Para crear el instalador `.dmg`: `pnpm run dist:mac`. Debe ejecutarse en una Mac y empaqueta para la arquitectura de esa Mac (Apple Silicon o Intel). FFmpeg no va dentro del `.dmg`: debe estar instalado en la Mac (ver más abajo). El resultado estará en `dist/`. El `.dmg` no está firmado ni notarizado: la primera vez, abre la app con clic derecho → *Abrir*.
+
+En macOS la ventana usa los botones nativos arriba a la izquierda y «Abrir con Netplix» funciona desde Finder. El empaquetado para macOS aún no se ha probado en una Mac real.
+
+### FFmpeg en macOS
+
+En macOS instala FFmpeg con Homebrew (`brew install ffmpeg`). La app busca `ffmpeg` y `ffprobe` en `/opt/homebrew/bin`, `/usr/local/bin` y `/opt/local/bin`, además del `PATH`. Esto es necesario porque una app abierta desde Finder o el Dock no hereda el `PATH` de la terminal.
+
 ### FFmpeg
 
-My Movies usa FFmpeg y FFprobe del sistema para analizar videos y generar miniaturas. Búscalos primero en `%LOCALAPPDATA%\Microsoft\WinGet\Links` y después en el `PATH`. Si no los tienes:
+Netplix usa FFmpeg y FFprobe del sistema para analizar videos y generar miniaturas. Búscalos primero en `%LOCALAPPDATA%\Microsoft\WinGet\Links` y después en el `PATH`. Si no los tienes:
 
 ```bat
 winget install Gyan.FFmpeg
@@ -94,7 +115,7 @@ PNPM 11 requiere aprobar explícitamente los scripts de instalación de dependen
 
 ## Compatibilidad multimedia
 
-My Movies usa FFmpeg/FFprobe para analizar prácticamente cualquier archivo habitual de biblioteca local. Chromium no decodifica AC3, E-AC3 ni DTS, que son los formatos habituales en películas. Para esas pistas, un servidor local en `127.0.0.1` (protegido con un token aleatorio por sesión) hace que FFmpeg las convierta al vuelo a AAC estéreo, empezando en la posición actual: el sonido llega en menos de un segundo, también tras saltar en la barra o cambiar de pista. El video continúa reproduciéndose desde el archivo original y la reproducción sigue en segundo plano si cambias de aplicación.
+Netplix usa FFmpeg/FFprobe para analizar prácticamente cualquier archivo habitual de biblioteca local. Chromium no decodifica AC3, E-AC3 ni DTS, que son los formatos habituales en películas. Para esas pistas, un servidor local en `127.0.0.1` (protegido con un token aleatorio por sesión) hace que FFmpeg las convierta al vuelo a AAC estéreo, empezando en la posición actual: el sonido llega en menos de un segundo, también tras saltar en la barra o cambiar de pista. El video continúa reproduciéndose desde el archivo original y la reproducción sigue en segundo plano si cambias de aplicación.
 
 La reproducción de video sigue dependiendo de los codecs que Chromium/Electron pueda decodificar. Por eso un MKV con HEVC puede aparecer catalogado y tener audio compatible, aunque su video aún no sea reproducible por el motor integrado.
 
@@ -102,7 +123,7 @@ La arquitectura está preparada para una futura capa de reproducción nativa bas
 
 ## Privacidad
 
-La biblioteca permanece local. My Movies no sube archivos, títulos, rutas, historial ni miniaturas a servicios externos. El servidor de audio escucha únicamente en `127.0.0.1`, en un puerto aleatorio y con un token distinto en cada sesión.
+La biblioteca permanece local. Netplix no sube archivos, títulos, rutas, historial ni miniaturas a servicios externos. El servidor de audio escucha únicamente en `127.0.0.1`, en un puerto aleatorio y con un token distinto en cada sesión.
 
 ## Arquitectura
 
@@ -117,4 +138,4 @@ La biblioteca permanece local. My Movies no sube archivos, títulos, rutas, hist
 
 ## Licencia
 
-MIT. Consulta el archivo [LICENSE](LICENSE). FFmpeg y FFprobe no se distribuyen con My Movies: se usan los que tengas instalados en tu equipo, bajo sus propias licencias.
+MIT. Consulta el archivo [LICENSE](LICENSE). FFmpeg y FFprobe no se distribuyen con Netplix: se usan los que tengas instalados en tu equipo, bajo sus propias licencias.
