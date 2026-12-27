@@ -25,7 +25,7 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Recientes, alta definición, HDR, películas largas y continuar viendo.
 - Progreso persistente y reanudación automática.
 - Ajuste de tamaño y posición de la imagen para proyector (solo cambia la película, los controles quedan fijos y el fondo en negro puro; botón TAMAÑO, teclas `+` `−` `0` o pellizco en el touchpad); se recuerda entre sesiones.
-- Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`.
+- Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`, hasta 200% (el doble, con limitador para no distorsionar).
 - Reproductor integrado con play/pause, ±10 s, seek, mute y fullscreen.
 - Conversión automática de subtítulos externos SRT/ASS/SSA a WebVTT.
 - Extracción automática a WebVTT de subtítulos embebidos de texto compatibles.

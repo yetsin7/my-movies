@@ -106,7 +106,7 @@ function createAudioStreamServer({ findMovie, getFfmpegPath }) {
       res.end();
     });
 
-    res.writeHead(200, { 'Content-Type': 'audio/aac', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': 'audio/aac', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
     ffmpeg.stdout.pipe(res);
     res.on('close', () => {
       clientGone = true;

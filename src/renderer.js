@@ -69,8 +69,8 @@ async function playMovie(movie){
   audioPlayer.removeAttribute('src');
   audioPlayer.load();
   videoPlayer.muted=state.muted;
-  videoPlayer.volume=state.volume;
-  audioPlayer.volume=state.volume;
+  videoPlayer.volume=Math.min(1,state.volume);
+  audioPlayer.volume=Math.min(1,state.volume);
   if(detailsDialog.open)detailsDialog.close();
   $('playerTitle').textContent=movie.title;
   playerOverlay.classList.remove('hidden');
@@ -150,7 +150,7 @@ async function startExternalAudio(movie,trackIndex,startAt,autoplay){
     const ready=waitForAudioReady();
     state.audioOffset=at;
     audioPlayer.src=url;
-    audioPlayer.volume=state.volume;
+    audioPlayer.volume=Math.min(1,state.volume);
     audioPlayer.muted=state.muted;
     await ready;
     if(stale())return;

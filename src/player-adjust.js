@@ -6,7 +6,8 @@
   'use strict';
 
   const VIEW_KEY = 'playerView';
-  const VOLUME_KEY = 'playerVolume';
+  const VOLUME_KEY = 'playerVolumeBoost';
+  const MAX_VOLUME = 2;
   const MIN_SIZE = 30;
   const VOLUME_STEP = 0.05;
   const DRAG_THRESHOLD = 12;
@@ -15,6 +16,23 @@
   const sliders = { size: $('sizeSlider'), x: $('posXSlider'), y: $('posYSlider') };
   const defaults = { size: 100, x: 0, y: 0 };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  // Media elements stop at 100%: above that a gain node amplifies, and a limiter keeps the peaks
+  // from distorting. The separate audio element streams over http, so it has to load with CORS.
+  audioPlayer.crossOrigin = 'anonymous';
+  const audioContext = new AudioContext();
+  const boost = audioContext.createGain();
+  const limiter = audioContext.createDynamicsCompressor();
+  limiter.threshold.value = -1;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.25;
+  for (const element of [videoPlayer, audioPlayer]) {
+    audioContext.createMediaElementSource(element).connect(boost);
+    element.addEventListener('play', () => audioContext.resume());
+  }
+  boost.connect(limiter).connect(audioContext.destination);
 
   let view = { ...defaults };
   let hudTimer = null;
@@ -42,9 +60,10 @@
   }
 
   function setVolume(value, announce) {
-    state.volume = Math.round(clamp(value, 0, 1) * 100) / 100;
+    state.volume = Math.round(clamp(value, 0, MAX_VOLUME) * 100) / 100;
     state.muted = state.volume === 0;
-    videoPlayer.volume = audioPlayer.volume = state.volume;
+    videoPlayer.volume = audioPlayer.volume = Math.min(1, state.volume);
+    boost.gain.value = Math.max(1, state.volume);
     videoPlayer.muted = state.externalAudio || state.muted;
     audioPlayer.muted = state.muted;
     volumeSlider.value = String(state.volume);
@@ -58,7 +77,7 @@
   function toggle() { panel.classList.toggle('hidden'); }
 
   const storedVolume = Number.parseFloat(localStorage.getItem(VOLUME_KEY));
-  if (Number.isFinite(storedVolume)) setVolume(storedVolume, false);
+  setVolume(Number.isFinite(storedVolume) ? storedVolume : MAX_VOLUME, false);
   try { setView({ ...defaults, ...JSON.parse(localStorage.getItem(VIEW_KEY)) }, false); }
   catch { setView(defaults, false); }
 
@@ -117,5 +136,5 @@
     }
   });
 
-  window.PlayerAdjust = { isOpen, close, toggle };
+  window.PlayerAdjust = { isOpen, close, toggle, output: limiter };
 })();
