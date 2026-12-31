@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld('myMovies', {
   toggleFavorite: (movieId) => ipcRenderer.invoke('movie:favorite', movieId),
   setProgress: (movieId, seconds, duration) =>
     ipcRenderer.invoke('movie:progress', { movieId, seconds, duration }),
+  setOrder: (name, ids) => ipcRenderer.invoke('library:set-order', name, ids),
+  getHighlight: (movieId) => ipcRenderer.invoke('movie:highlight', movieId),
+  setHighlight: (movieId, seconds) => ipcRenderer.invoke('movie:set-highlight', movieId, seconds),
   onLibraryUpdated: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('library:updated', handler);

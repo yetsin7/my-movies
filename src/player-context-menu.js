@@ -249,8 +249,8 @@
 
     listEl.appendChild(createMenuItem({ separator: true }));
 
-    listEl.appendChild(createMenuItem({ icon: '↶', label: loc('rewind10'), shortcut: '←', onClick: () => cfg.onSeekBy && cfg.onSeekBy(-10) }));
-    listEl.appendChild(createMenuItem({ icon: '↷', label: loc('forward10'), shortcut: '→', onClick: () => cfg.onSeekBy && cfg.onSeekBy(10) }));
+    listEl.appendChild(createMenuItem({ icon: '↶', label: loc('rewind15'), shortcut: '←', onClick: () => cfg.onSeekBy && cfg.onSeekBy(-15) }));
+    listEl.appendChild(createMenuItem({ icon: '↷', label: loc('forward15'), shortcut: '→', onClick: () => cfg.onSeekBy && cfg.onSeekBy(15) }));
 
     listEl.appendChild(createMenuItem({ separator: true }));
 

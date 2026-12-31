@@ -4,6 +4,8 @@ const { pathToFileURL } = require('url');
 const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('electron');
 const { Library } = require('./library');
 const { createAudioStreamServer } = require('./audio-stream');
+const { buildCatalog } = require('./catalog');
+const { findHighlight } = require('./highlight');
 const { VIDEO_EXTENSIONS, createAudioCompatibleCopy, defaultAudioTrack, needsAudioTranscode } = require('./media-probe');
 
 const APP_ID = 'com.mau.movies';
@@ -147,10 +149,32 @@ function publicMovie(movie) {
 }
 
 function publicState() {
+  const { collections, info } = buildCatalog(library.state.movies, library.state.folders, library.state.order);
   return {
     folders: library.state.folders,
-    movies: library.state.movies.map(publicMovie)
+    collections,
+    movies: library.state.movies.map((movie) => ({ ...publicMovie(movie), ...info.get(movie.id) }))
   };
+}
+
+// Analysing a whole soundtrack takes a while: one movie at a time, remembered in library.json.
+let highlightQueue = Promise.resolve();
+
+async function highlightFor(id) {
+  const movie = library.find(id);
+  if (!movie) return null;
+  const saved = library.state.highlights?.[id];
+  if (Number.isFinite(saved)) return saved;
+  const task = highlightQueue.then(async () => {
+    const start = await findHighlight(ffmpegPath, movie.path, movie.duration);
+    // A scene picked by the user while the analysis was running wins.
+    const picked = library.state.highlights?.[id];
+    if (Number.isFinite(picked)) return picked;
+    await library.setHighlight(id, start);
+    return start;
+  });
+  highlightQueue = task.catch(() => {});
+  return task.catch(() => Math.floor((movie.duration || 0) * 0.4));
 }
 
 function sendScanComplete() {
@@ -284,6 +308,20 @@ ipcMain.handle('library:rescan', () => {
 
 ipcMain.handle('library:remove-folder', async (_event, folder) => {
   if (typeof folder === 'string' && folder) await library.removeFolder(folder);
+  return publicState();
+});
+
+ipcMain.handle('movie:highlight', (_event, id) => highlightFor(id));
+
+ipcMain.handle('movie:set-highlight', async (_event, id, seconds) => {
+  if (!library.state.movies.some((movie) => movie.id === id)) return null;
+  const value = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : null;
+  await library.setHighlight(id, value);
+  return value;
+});
+
+ipcMain.handle('library:set-order', async (_event, name, ids) => {
+  if (typeof name === 'string' && Array.isArray(ids)) await library.setOrder(name, ids);
   return publicState();
 });
 

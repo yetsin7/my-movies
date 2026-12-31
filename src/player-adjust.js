@@ -103,7 +103,7 @@
   let swallowClick = false;
   playerOverlay.addEventListener('pointerdown', (event) => {
     swallowClick = false;
-    if (event.pointerType !== 'touch' || event.target.closest('.player-controls, .player-top')) return;
+    if (event.pointerType !== 'touch' || event.target.closest('.player-controls, .player-center, .player-top')) return;
     drag = { id: event.pointerId, y: event.clientY, volume: state.volume, moved: false };
   });
   playerOverlay.addEventListener('pointermove', (event) => {

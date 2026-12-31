@@ -26,7 +26,13 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Progreso persistente y reanudación automática.
 - Ajuste de tamaño y posición de la imagen para proyector (solo cambia la película, los controles quedan fijos y el fondo en negro puro; botón TAMAÑO, teclas `+` `−` `0` o pellizco en el touchpad); se recuerda entre sesiones.
 - Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`, hasta 200% (el doble, con limitador para no distorsionar).
-- Reproductor integrado con play/pause, ±10 s, seek, mute y fullscreen.
+- Un clic o toque en la imagen solo muestra u oculta los controles; pausar y reanudar se hace con el botón central (o la barra espaciadora).
+- Colecciones por carpeta (Marvel, Tolkien…) en orden numérico, completado con el TXT de orden; se puede reordenar a mano o restaurar el orden automático.
+- Anterior/siguiente y reproducción automática de la siguiente película o episodio.
+- «Continuar viendo» y vista previa en la portada del momento de mayor intensidad de audio.
+- Lista de los títulos del TXT que faltan en cada colección.
+- Botón PORTADA en el reproductor para elegir la escena de la vista previa.
+- Reproductor integrado con play/pause, ±15 s, seek, mute y fullscreen.
 - Conversión automática de subtítulos externos SRT/ASS/SSA a WebVTT.
 - Extracción automática a WebVTT de subtítulos embebidos de texto compatibles.
 - Selector de subtítulos directamente en el reproductor.
@@ -45,8 +51,8 @@ Clonar e instalar:
 
 ```bat
 cd /d C:\Dev\apps_electron
-git clone https://github.com/yetsin7/my-movies.git
-cd my-movies
+git clone https://github.com/yetsin7/my-movies.git netplix
+cd netplix
 pnpm install
 pnpm start
 ```
@@ -54,7 +60,7 @@ pnpm start
 Si ya está clonado:
 
 ```bat
-cd /d C:\Dev\apps_electron\my-movies
+cd /d C:\Dev\apps_electron\netplix
 git pull --ff-only
 pnpm install
 pnpm start
@@ -67,8 +73,8 @@ Para crear el instalador Windows: `pnpm run dist`. El resultado estará en `dist
 Mismos requisitos (Node.js 22 o superior y PNPM 11). Desde el código fuente:
 
 ```sh
-git clone https://github.com/yetsin7/my-movies.git
-cd my-movies
+git clone https://github.com/yetsin7/my-movies.git netplix
+cd netplix
 pnpm install
 pnpm start
 ```

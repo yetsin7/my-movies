@@ -362,6 +362,32 @@ class Library {
   }
 
   /**
+   * Saves the viewing order chosen for a collection; an empty list restores the automatic one.
+   * @param {string} name Collection name.
+   * @param {string[]} ids Movie ids in viewing order.
+   */
+  async setOrder(name, ids) {
+    const order = { ...this.state.order };
+    if (ids.length) order[name] = ids.filter((id) => typeof id === 'string');
+    else delete order[name];
+    this.state.order = order;
+    await this.save();
+  }
+
+  /**
+   * Stores where the home preview of a movie starts; null forgets it so it is analysed again.
+   * @param {string} id Unique movie hash.
+   * @param {number|null} seconds Start of the preview.
+   */
+  async setHighlight(id, seconds) {
+    const highlights = { ...this.state.highlights };
+    if (seconds === null) delete highlights[id];
+    else highlights[id] = seconds;
+    this.state.highlights = highlights;
+    await this.save();
+  }
+
+  /**
    * Toggles the favorite status for a movie.
    * @param {string} id Unique movie hash.
    * @returns {Promise<boolean>} New favorite state.

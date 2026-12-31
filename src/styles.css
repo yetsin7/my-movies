@@ -204,3 +204,42 @@
 /* The library behind the player must not leave a scrollbar on the projected picture. */
 html:has(.player-overlay:not(.hidden)){overflow:hidden}
 .player-overlay.controls-hidden{cursor:none}
+
+/* Center transport: the only way to pause or resume by tapping the picture. */
+.player-center{position:absolute;z-index:4;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:clamp(10px,3vw,34px);transition:opacity .25s,visibility .25s}
+.player-center button{flex:none;width:clamp(52px,7vw,74px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff29;background:#101114c7;color:#fff;font-size:24px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;backdrop-filter:blur(12px)}
+.player-center button span{font-size:11px;font-weight:800}
+.player-center button:hover{background:#2a2d33e0}
+.player-center .center-play{width:clamp(72px,10vw,104px);font-size:34px}
+.player-overlay.controls-hidden .player-center{opacity:0;visibility:hidden;pointer-events:none}
+
+/* Collections, viewing order, next movie and hero preview */
+.hero-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s;pointer-events:none}
+.hero-preview.visible{opacity:1}
+.collection-menu{display:flex;flex-wrap:wrap;gap:10px;padding:0 4vw 26px}
+.collection-chip{display:grid;gap:3px;text-align:left;min-width:170px;padding:14px 18px;border-radius:13px;border:1px solid var(--line);background:#14161be8;cursor:pointer}
+.collection-chip span{font-size:11px;color:var(--muted)}
+.collection-chip:hover{border-color:#ffffff40}
+.collection-chip.active{border-color:var(--accent);background:#2a1014}
+.order-badge{min-width:27px;padding:4px 7px;border-radius:7px;background:var(--accent);font-size:12px;font-weight:900;text-align:center;margin-right:auto}
+.order-badge+.quality-badge{margin-right:6px}
+.order-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:0 4vw 18px;font-size:13px}
+.order-toolbar button:disabled{opacity:.4;cursor:default}
+.order-list{list-style:none;margin:0;padding:0 4vw;display:grid;gap:8px}
+.order-item{display:flex;align-items:center;gap:14px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.order-item.watched img,.order-item.watched .order-text{opacity:.5}
+.order-position{width:58px;padding:8px 4px;text-align:center;font-weight:800;border-radius:8px;border:1px solid #ffffff22;background:#060708;color:#fff}
+.order-item img{width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#000}
+.order-text{flex:1;min-width:0;display:grid;gap:5px}
+.order-text span{font-size:12px;color:var(--muted)}
+.order-button{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff2b;background:#1b1d23;cursor:pointer}
+.order-button.play{background:#fff;color:#090a0c}
+.order-button:disabled{opacity:.25;cursor:default}
+.player-controls button:disabled{opacity:.3;cursor:default;transform:none}
+.next-up{position:absolute;z-index:6;right:32px;bottom:130px;display:grid;gap:10px;max-width:360px;padding:18px;border-radius:14px;background:#131519f2;border:1px solid #ffffff22}
+.next-up div{display:flex;gap:8px}
+.missing{margin:22px 4vw 0;padding:14px 18px;border:1px dashed #ffffff26;border-radius:12px}
+.missing summary{cursor:pointer;font-weight:750}
+.missing ul{columns:320px;margin:14px 0 0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.9}
+#autoSceneButton{margin-right:22px}
+#autoSceneButton:disabled{cursor:default;opacity:.6}
