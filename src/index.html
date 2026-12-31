@@ -17,6 +17,7 @@
       <button class="nav-link active" data-view="home">Inicio</button>
       <button class="nav-link" data-view="favorites">Mi lista</button>
       <button class="nav-link" data-view="recent">Recientes</button>
+      <button id="surpriseButton" class="nav-link nav-action" title="Reproducir algo que aún no has visto">🎲 Sorpréndeme</button>
     </nav>
     <div class="top-actions">
       <label class="search">
@@ -25,11 +26,13 @@
         <kbd>Ctrl K</kbd>
       </label>
       <button id="rescanButton" class="icon-button" title="Volver a analizar" aria-label="Volver a analizar">↻</button>
+      <button id="helpButton" class="icon-button" title="Atajos de teclado (?)" aria-label="Atajos de teclado">?</button>
       <button id="libraryButton" class="primary small">Carpetas</button>
     </div>
   </header>
 
   <main id="app">
+    <div id="toolsWarning" class="tools-warning hidden" role="alert">Falta FFmpeg: sin él, Netplix no puede analizar tus videos ni convertir su audio. Instálalo con <code>winget install Gyan.FFmpeg</code> y vuelve a abrir la app.</div>
     <section id="emptyState" class="empty hidden">
       <div class="empty-glow"></div>
       <div class="empty-card">
@@ -60,7 +63,6 @@
             <button id="heroInfo" class="secondary large">ⓘ <span>Más información</span></button>
           </div>
         </div>
-        <div class="hero-index"><span id="heroIndex">01</span><small>DESTACADA</small></div>
       </section>
 
       <section class="content">
@@ -88,7 +90,9 @@
         <div id="detailsBadges" class="hero-badges compact"></div>
         <p id="detailsMeta" class="muted"></p>
         <div class="details-actions">
-          <button id="detailsPlay" class="play-button">▶ Reproducir</button>
+          <button id="detailsPlay" class="play-button" autofocus>▶ Reproducir</button>
+          <button id="detailsRestart" class="secondary hidden">↺ Desde el principio</button>
+          <button id="watchedButton" class="secondary"></button>
           <button id="favoriteButton" class="round-button" title="Añadir a Mi lista">＋</button>
         </div>
         <p id="detailsPath" class="path"></p>
@@ -99,6 +103,7 @@
         <div><strong>Archivo</strong><span id="formatInfo"></span></div>
       </div>
       <button id="autoSceneButton" class="text-button">Usar escena de portada automática</button>
+      <button id="forgetIntroButton" class="text-button">Borrar marca de intro</button>
       <button id="revealButton" class="text-button">Abrir ubicación en el Explorador →</button>
     </div>
   </dialog>
@@ -126,6 +131,10 @@
     <div id="playerShade" class="player-shade"></div>
     </div>
     <div id="playbackNotice" class="playback-notice hidden"></div>
+    <div class="skip-intro">
+      <button id="rejectIntro" class="secondary hidden" title="Olvidar este tramo">No es intro</button>
+      <button id="skipIntro" class="play-button hidden">Saltar intro ⏭</button>
+    </div>
     <div id="nextUp" class="next-up hidden" role="status">
       <span id="nextCount" class="player-overline"></span>
       <strong id="nextTitle"></strong>
@@ -145,7 +154,8 @@
     </div>
     <div class="player-controls">
       <div class="seek-wrap">
-        <input id="seekBar" type="range" min="0" max="1000" value="0" aria-label="Progreso" />
+        <div id="seekPreview" class="seek-preview hidden" aria-hidden="true"><video id="seekFrame" muted playsinline preload="auto"></video><span id="seekTime"></span></div>
+        <input id="seekBar" type="range" min="0" max="10000" value="0" aria-label="Progreso" />
       </div>
       <div class="control-row">
         <div class="control-left">
@@ -159,15 +169,24 @@
             <input id="volumeSlider" type="range" min="0" max="2" step="0.01" value="2" aria-label="Volumen" />
           </div>
           <span id="timeLabel">0:00 / 0:00</span>
+          <span id="endsAt" class="ends-at"></span>
         </div>
         <div class="control-right">
           <select id="audioSelect" class="track-select hidden" aria-label="Pista de audio"></select>
           <button id="subtitleButton" class="control-pill">CC</button>
           <select id="subtitleSelect" class="track-select"><option value="">Subtítulos</option></select>
+          <button id="subtitleStyleButton" class="control-pill" title="Tamaño y sincronía de los subtítulos">Aa</button>
           <button id="sizeButton" class="control-pill" title="Tamaño de pantalla (+ / −)">TAMAÑO</button>
+          <button id="markIntro" class="control-pill" title="Marcar dónde empieza y termina la intro">INTRO</button>
           <button id="setSceneButton" class="control-pill" title="Usar este momento como vista previa en la portada">PORTADA</button>
           <button id="fullscreenButton" aria-label="Pantalla completa">⛶</button>
         </div>
+      </div>
+      <div id="subtitlePanel" class="size-panel hidden">
+        <label>Tamaño de letra <output id="subtitleSizeValue"></output><input id="subtitleSize" type="range" min="60" max="220" step="10" /></label>
+        <label>Sincronía <output id="subtitleDelayValue"></output><input id="subtitleDelay" type="range" min="-10" max="10" step="0.1" /></label>
+        <label class="check"><input id="subtitleBox" type="checkbox" /> Fondo oscuro detrás del texto</label>
+        <button id="subtitleReset">Restablecer</button>
       </div>
       <div id="sizePanel" class="size-panel hidden">
         <label>Tamaño <output id="sizeValue">100%</output><input id="sizeSlider" type="range" min="30" max="100" step="1" value="100" /></label>
@@ -178,10 +197,36 @@
     </div>
   </section>
 
+  <dialog id="helpDialog" class="details-dialog folders-dialog">
+    <button class="dialog-close" data-close-help aria-label="Cerrar">×</button>
+    <div class="folders-content">
+      <span class="section-kicker">AYUDA</span>
+      <h2>Atajos de teclado</h2>
+      <dl class="shortcuts">
+        <dt>Espacio</dt><dd>Reproducir o pausar</dd>
+        <dt>← →</dt><dd>Saltar 15 segundos · moverte por las filas</dd>
+        <dt>↑ ↓</dt><dd>Volumen · cambiar de fila</dd>
+        <dt>F</dt><dd>Pantalla completa</dd>
+        <dt>M</dt><dd>Silenciar</dd>
+        <dt>C</dt><dd>Activar o quitar subtítulos</dd>
+        <dt>S</dt><dd>Saltar intro</dd>
+        <dt>N · P</dt><dd>Siguiente · anterior</dd>
+        <dt>+ − 0</dt><dd>Tamaño de la imagen</dd>
+        <dt>Ctrl K</dt><dd>Buscar</dd>
+        <dt>?</dt><dd>Mostrar esta ayuda</dd>
+      </dl>
+    </div>
+  </dialog>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="dropHint" class="drop-hint hidden"><strong>Suelta aquí</strong><span>Una carpeta se añade a tu biblioteca · un video se reproduce</span></div>
+
   <script src="./i18n.js"></script>
   <script src="./player-context-menu.js"></script>
   <script src="./renderer.js"></script>
   <script src="./player-adjust.js"></script>
+  <script src="./browse.js"></script>
+  <script src="./player-plus.js"></script>
   <script src="./collections.js"></script>
+  <script src="./skip-intro.js"></script>
 </body>
 </html>

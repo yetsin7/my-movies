@@ -36,12 +36,25 @@
 
   let view = { ...defaults };
   let hudTimer = null;
+  let lastVolume = 1;
 
   function showHud(text) {
     hud.textContent = text;
     hud.classList.remove('hidden');
     clearTimeout(hudTimer);
     hudTimer = setTimeout(() => hud.classList.add('hidden'), 900);
+  }
+
+  /** Unmuting after dragging the volume to zero must bring sound back, not stay silent. */
+  function toggleMute() {
+    if (!state.muted) lastVolume = state.volume || lastVolume;
+    const silent = state.muted && state.volume === 0;
+    if (silent) return setVolume(lastVolume, true);
+    state.muted = !state.muted;
+    videoPlayer.muted = state.externalAudio || state.muted;
+    audioPlayer.muted = state.muted;
+    updateMuteButton();
+    showHud(state.muted ? '🔇 Silencio' : '🔊 ' + Math.round(state.volume * 100) + '%');
   }
 
   /** Shrinks only the picture; x/y (-100..100) slide it inside the free black margin. */
@@ -62,6 +75,7 @@
   function setVolume(value, announce) {
     state.volume = Math.round(clamp(value, 0, MAX_VOLUME) * 100) / 100;
     state.muted = state.volume === 0;
+    if (state.volume) lastVolume = state.volume;
     videoPlayer.volume = audioPlayer.volume = Math.min(1, state.volume);
     boost.gain.value = Math.max(1, state.volume);
     videoPlayer.muted = state.externalAudio || state.muted;
@@ -91,7 +105,7 @@
   // Wheel and two-finger touchpad scroll change the volume. A touchpad pinch arrives as
   // ctrl+wheel, so it resizes the picture instead.
   playerOverlay.addEventListener('wheel', (event) => {
-    if (event.target.closest('.size-panel, .player-context-menu')) return;
+    if (event.target.closest('.size-panel, .player-context-menu, dialog')) return;
     event.preventDefault();
     const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
     if (event.ctrlKey) setView({ ...view, size: view.size - clamp(pixels, -50, 50) / 5 }, true);
@@ -125,6 +139,7 @@
 
   document.addEventListener('keydown', (event) => {
     if (playerOverlay.classList.contains('hidden') || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
     const onField = event.target.matches('input, select');
     if (!onField && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
@@ -136,5 +151,5 @@
     }
   });
 
-  window.PlayerAdjust = { isOpen, close, toggle, output: limiter };
+  window.PlayerAdjust = { isOpen, close, toggle, toggleMute, showHud, output: limiter };
 })();

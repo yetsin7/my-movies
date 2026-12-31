@@ -1,12 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('electron');
+const { execFile } = require('child_process');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, powerSaveBlocker, screen, shell } = require('electron');
 const { Library } = require('./library');
 const { createAudioStreamServer } = require('./audio-stream');
 const { buildCatalog } = require('./catalog');
 const { findHighlight } = require('./highlight');
-const { VIDEO_EXTENSIONS, createAudioCompatibleCopy, defaultAudioTrack, needsAudioTranscode } = require('./media-probe');
+const { chapterIntro } = require('./intro');
+const { isEpisode } = require('./episodes');
+const { createFolderWatcher } = require('./folder-watcher');
+const { VIDEO_EXTENSIONS, defaultAudioTrack, needsAudioTranscode } = require('./media-probe');
 
 const APP_ID = 'com.mau.movies';
 const WINDOW_ICON = path.join(__dirname, '..', 'src', 'assets', 'icon.png');
@@ -22,7 +26,6 @@ const MAC_WINDOW_CSS = `
 let mainWindow;
 let library;
 let ffmpegPath;
-let audioCacheDir;
 let audioStream;
 
 app.setAppUserModelId(APP_ID);
@@ -140,6 +143,7 @@ function publicMovie(movie) {
     mediaUrl: asFileUrl(movie.path),
     requiresAudioTranscode: needsAudioTranscode(movie),
     defaultAudioTrack: defaultAudioTrack(movie),
+    episode: isEpisode(movie),
     frames: (movie.frames || []).map(asFileUrl),
     playableSubtitles: (movie.playableSubtitles || []).map((sub) => ({
       ...sub,
@@ -152,6 +156,7 @@ function publicState() {
   const { collections, info } = buildCatalog(library.state.movies, library.state.folders, library.state.order);
   return {
     folders: library.state.folders,
+    offlineFolders: library.offlineFolders,
     collections,
     movies: library.state.movies.map((movie) => ({ ...publicMovie(movie), ...info.get(movie.id) }))
   };
@@ -199,21 +204,70 @@ function scheduleLibraryUpdate() {
   if (!updateTimer) updateTimer = setTimeout(sendLibraryUpdate, LIBRARY_UPDATE_INTERVAL_MS);
 }
 
+// A quiet scan (startup, folder changes) only speaks up when it finds something new.
+let quietScan = false;
+
+function onScanProgress(payload) {
+  if (quietScan && (payload.cached !== false)) return;
+  mainWindow?.webContents.send('library:scan-progress', payload);
+  quietScan = false;
+}
+
 // Scans without blocking the IPC reply; the UI follows progress and library:updated events.
-function scanInBackground() {
-  mainWindow?.webContents.send('library:scan-progress', { done: 0, total: 0 });
+function scanInBackground({ quiet = false } = {}) {
+  // A silent check that joins a scan the user started must not hide its result.
+  quietScan = quiet && (quietScan || !library.scanPromise);
+  if (!quiet) mainWindow?.webContents.send('library:scan-progress', { done: 0, total: 0 });
   library.scan()
     .catch((error) => console.error('Library scan failed:', error))
     .finally(() => {
       sendLibraryUpdate();
-      sendScanComplete();
+      if (!quietScan) sendScanComplete();
     });
 }
 
+const folderWatcher = createFolderWatcher(() => scanInBackground({ quiet: true }));
+
+async function addFolders(folders) {
+  await library.setFolders([...(library.state.folders || []), ...folders]);
+  folderWatcher.watch(library.state.folders);
+  scanInBackground();
+}
+
+// ---- Window position ---------------------------------------------------------
+
+const windowStatePath = () => path.join(app.getPath('userData'), 'window.json');
+
+function savedWindowState() {
+  try {
+    const { bounds, maximized } = JSON.parse(fs.readFileSync(windowStatePath(), 'utf8'));
+    const { workArea } = screen.getDisplayMatching(bounds);
+    // The projector or second screen it was on may be gone.
+    const visible = bounds.x < workArea.x + workArea.width - 100 && bounds.x + bounds.width > workArea.x + 100
+      && bounds.y >= workArea.y - 20 && bounds.y < workArea.y + workArea.height - 100;
+    return { bounds: visible ? bounds : {}, maximized: Boolean(maximized) };
+  } catch {
+    return { bounds: {}, maximized: false };
+  }
+}
+
+function saveWindowState() {
+  try {
+    fs.writeFileSync(windowStatePath(), JSON.stringify({
+      bounds: mainWindow.getNormalBounds(),
+      maximized: mainWindow.isMaximized()
+    }));
+  } catch (error) {
+    console.warn('Could not save the window position:', error.message);
+  }
+}
+
 async function createWindow() {
+  const saved = savedWindowState();
   mainWindow = new BrowserWindow({
     width: 1500,
     height: 920,
+    ...saved.bounds,
     minWidth: 1050,
     minHeight: 680,
     backgroundColor: '#090909',
@@ -233,11 +287,20 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   });
 
+  if (saved.maximized) mainWindow.maximize();
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('close', saveWindowState);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    keepScreenOn(false);
+  });
+  // The window only ever shows index.html: a file dropped on it must not replace the app.
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   if (IS_MAC) mainWindow.webContents.on('did-finish-load', () => mainWindow.webContents.insertCSS(MAC_WINDOW_CSS));
   await mainWindow.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   if (pendingOpenPath) {
@@ -253,7 +316,6 @@ app.whenReady().then(async () => {
   pendingOpenPath = videoPathFromArgs(process.argv) || pendingOpenPath;
   const userData = app.getPath('userData');
   ffmpegPath = getFfmpegPath();
-  audioCacheDir = path.join(userData, 'audio-cache');
   audioStream = createAudioStreamServer({
     findMovie: (id) => library?.find(id) || null,
     getFfmpegPath: () => ffmpegPath
@@ -264,21 +326,36 @@ app.whenReady().then(async () => {
     cacheDir: path.join(userData, 'preview-cache'),
     ffmpegPath,
     ffprobePath: getFfprobePath(),
-    onProgress: (payload) => mainWindow?.webContents.send('library:scan-progress', payload),
+    onProgress: onScanProgress,
     onUpdate: scheduleLibraryUpdate
   });
 
   await library.load();
   await createWindow();
 
-  if (library.state.folders.length && !library.state.movies.length) {
-    scanInBackground();
+  if (library.state.folders.length) {
+    folderWatcher.watch(library.state.folders);
+    scanInBackground({ quiet: library.state.movies.length > 0 });
   }
+});
+
+// Let the last save (progress, favorites) reach the disk before leaving.
+let saved = false;
+app.on('before-quit', (event) => {
+  if (saved || !library) return;
+  event.preventDefault();
+  Promise.race([library.store.flush(), new Promise((resolve) => setTimeout(resolve, 3000))])
+    .catch((error) => console.error('Could not save on exit:', error))
+    .finally(() => {
+      saved = true;
+      folderWatcher.close();
+      app.quit();
+    });
 });
 
 app.on('will-quit', () => audioStream?.stop());
 
-app.on('window-all-closed',() => {
+app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
@@ -295,9 +372,7 @@ ipcMain.handle('library:choose', async () => {
   });
   if (result.canceled || !result.filePaths.length) return publicState();
 
-  const merged = [...new Set([...(library.state.folders || []), ...result.filePaths])];
-  await library.setFolders(merged);
-  scanInBackground();
+  await addFolders(result.filePaths);
   return publicState();
 });
 
@@ -308,6 +383,7 @@ ipcMain.handle('library:rescan', () => {
 
 ipcMain.handle('library:remove-folder', async (_event, folder) => {
   if (typeof folder === 'string' && folder) await library.removeFolder(folder);
+  folderWatcher.watch(library.state.folders);
   return publicState();
 });
 
@@ -317,6 +393,27 @@ ipcMain.handle('movie:set-highlight', async (_event, id, seconds) => {
   if (!library.state.movies.some((movie) => movie.id === id)) return null;
   const value = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : null;
   await library.setHighlight(id, value);
+  return value;
+});
+
+ipcMain.handle('movie:intro', async (_event, id) => {
+  const movie = library.find(id);
+  if (!movie) return null;
+  const saved = library.findIntro(movie);
+  if (saved) return saved;
+  const chapter = await chapterIntro(library.ffprobePath, movie.path);
+  return chapter && { ...chapter, source: 'chapter' };
+});
+
+ipcMain.handle('movie:set-intro', async (_event, id, range) => {
+  const movie = library.find(id);
+  if (!movie) return null;
+  const valid = Number.isFinite(range?.start) && Number.isFinite(range?.end) && range.start >= 0 && range.end > range.start;
+  const source = range?.source === 'learned' ? 'learned' : 'mark';
+  // Something learned never replaces what the user marked by hand.
+  if (valid && source === 'learned' && library.findIntro(movie)?.source === 'mark') return library.findIntro(movie);
+  const value = valid ? { start: range.start, end: range.end, source } : null;
+  await library.setIntro(movie, value);
   return value;
 });
 
@@ -336,15 +433,42 @@ ipcMain.handle('movie:audio-stream-url', (_event, id, trackIndex, startSeconds) 
   return audioStream.urlFor(id, trackIndex, Number(startSeconds) || 0);
 });
 
-ipcMain.handle('movie:audio-compatible',async (_event, id, trackIndex) => {
-  if (typeof id !== 'string' || !/^[a-f0-9]{40}$/.test(id)) {
-    throw new Error('Identificador de película no válido.');
+// Files and folders dropped on the window: folders join the library, a video plays right away.
+ipcMain.handle('library:drop', async (_event, paths) => {
+  const folders = [];
+  let video = null;
+  for (const item of Array.isArray(paths) ? paths : []) {
+    if (typeof item !== 'string' || !path.isAbsolute(item)) continue;
+    const stat = await fs.promises.stat(item).catch(() => null);
+    if (stat?.isDirectory()) folders.push(item);
+    else if (stat && !video && VIDEO_EXTENSIONS.has(path.extname(item).toLowerCase())) video = item;
   }
-  const movie = library.find(id);
-  if (!movie) throw new Error('La película ya no está en la biblioteca.');
-  if (!needsAudioTranscode(movie)) throw new Error('Esta película no requiere conversión de audio.');
-  return asFileUrl(await createAudioCompatibleCopy(movie, trackIndex, audioCacheDir, ffmpegPath));
+  if (folders.length) await addFolders(folders);
+  if (video) await openVideoPath(video);
+  return { folders: folders.length, video: Boolean(video) };
 });
+
+// Without FFmpeg nothing can be analysed: the interface explains it instead of showing empty cards.
+ipcMain.handle('app:tools', async () => {
+  const works = (binary) => new Promise((resolve) => {
+    execFile(binary, ['-version'], { windowsHide: true, timeout: 15000 }, (error) => resolve(!error));
+  });
+  return (await works(ffmpegPath)) && works(library.ffprobePath);
+});
+
+let screenBlocker = null;
+
+function keepScreenOn(active) {
+  if (active && screenBlocker === null) screenBlocker = powerSaveBlocker.start('prevent-display-sleep');
+  if (!active && screenBlocker !== null) {
+    powerSaveBlocker.stop(screenBlocker);
+    screenBlocker = null;
+  }
+}
+
+ipcMain.on('player:playing', (_event, active) => keepScreenOn(Boolean(active)));
+
+ipcMain.handle('movie:watched', (_event, id, watched) => library.setWatched(id, Boolean(watched)));
 
 ipcMain.handle('movie:reveal', (_event, id) => {
   const movie = library.find(id);

@@ -34,7 +34,11 @@ function readOrderText(folder) {
 /** Finds where a movie lives relative to the library folder that contains it. */
 function locate(movie, folders) {
   const root = folders
-    .filter((folder) => !path.relative(folder, movie.path).startsWith('..'))
+    .filter((folder) => {
+      const relative = path.relative(folder, movie.path);
+      // Between two drives path.relative returns an absolute path instead of "..".
+      return !relative.startsWith('..') && !path.isAbsolute(relative);
+    })
     .sort((a, b) => b.length - a.length)[0];
   if (!root) return null;
   const dirs = path.relative(root, movie.path).split(path.sep).slice(0, -1);

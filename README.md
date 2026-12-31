@@ -12,15 +12,22 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Gestión de carpetas desde el botón «Carpetas»: lista, añade y quita carpetas. Quitar una carpeta no borra archivos; se conservan las películas que otra carpeta de la lista siga cubriendo, además de favoritos y progreso.
 - Escaneo recursivo de videos en segundo plano: las películas aparecen a medida que se analizan, con progreso visible.
 - Una sola instancia de la aplicación a la vez.
-- Escaneo recursivo de videos.
 - Escaneo incremental: los archivos que no cambiaron reutilizan metadatos, miniaturas y subtítulos procesados.
+- Detección automática de videos y subtítulos nuevos, sin pulsar nada; los archivos a medio copiar se marcan como incompletos.
+- Un disco desconectado no borra sus películas de la biblioteca.
+- Guardado a prueba de cierres inesperados, con copia de respaldo.
 - Biblioteca compatible con MP4, MKV, MOV, M4V, AVI, WEBM, WMV, FLV, MPEG/MPG, TS/M2TS/MTS y OGV.
 - FFprobe para duración, bitrate, resolución, FPS, codecs, audio, subtítulos y características HDR.
 - Detección de HDR10, HLG y contenido BT.2020 cuando los metadatos lo permiten.
 - Generación automática de 5 fotogramas cinematográficos por película mediante FFmpeg.
 - Previsualización animada de tarjetas.
 - Hero premium con imágenes extraídas de la propia película.
-- Búsqueda rápida con Ctrl+K.
+- Búsqueda rápida con Ctrl+K, sin importar tildes ni mayúsculas.
+- «Sorpréndeme», arrastrar carpetas o videos a la ventana y navegación completa con las flechas del teclado.
+- Marcar como vista o no vista y ver desde el principio.
+- Vista previa del fotograma al pasar por la barra de progreso y hora a la que termina la película.
+- Idioma de audio y subtítulos recordado; tamaño, fondo y sincronía de subtítulos ajustables.
+- Atajos de teclado: pulsa `?` para verlos.
 - Mi lista / favoritos.
 - Recientes, alta definición, HDR, películas largas y continuar viendo.
 - Progreso persistente y reanudación automática.
@@ -32,11 +39,13 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - «Continuar viendo» y vista previa en la portada del momento de mayor intensidad de audio.
 - Lista de los títulos del TXT que faltan en cada colección.
 - Botón PORTADA en el reproductor para elegir la escena de la vista previa.
+- «Saltar intro»: usa las marcas del botón INTRO o los capítulos, y aprende de los adelantos repetidos en los primeros minutos. Nunca salta solo.
+- Inicio con lo último visto, anterior/siguiente y sugerencias de tus colecciones.
 - Reproductor integrado con play/pause, ±15 s, seek, mute y fullscreen.
 - Conversión automática de subtítulos externos SRT/ASS/SSA a WebVTT.
 - Extracción automática a WebVTT de subtítulos embebidos de texto compatibles.
 - Selector de subtítulos directamente en el reproductor.
-- Selector de pista de audio cuando el motor Chromium expone múltiples pistas.
+- Selector de pista de audio en cualquier archivo con varias pistas.
 - Audio AC3, E-AC3 y DTS en streaming: se convierte al vuelo a AAC estéreo con volumen equilibrado, manteniendo el video original y sincronizado.
 - Avisos claros cuando un codec no puede reproducirse con el motor integrado.
 - Persistencia de biblioteca, favoritos, progreso y caché en el directorio de datos de Electron.
@@ -137,10 +146,16 @@ La biblioteca permanece local. Netplix no sube archivos, títulos, rutas, histor
 - `electron/library.js`: escaneo incremental, FFprobe, miniaturas, HDR, preparación de subtítulos y persistencia.
 - `electron/media-probe.js`: FFprobe, miniaturas, subtítulos y detección de formatos.
 - `electron/audio-stream.js`: servidor local que convierte al vuelo el audio AC3/E-AC3/DTS a AAC estéreo.
+- `electron/storage.js`: guardado atómico de la biblioteca con respaldo.
+- `electron/folder-watcher.js`: detecta cambios en las carpetas.
+- `electron/episodes.js`, `electron/intro.js`: episodios e intros.
 - `electron/preload.js`: puente seguro entre Electron y el renderer.
 - `src/index.html`: estructura de la experiencia.
 - `src/styles.css`: sistema visual premium.
 - `src/renderer.js`: biblioteca, navegación, player, subtítulos, audio y estados interactivos.
+- `src/browse.js`, `src/collections.js`: navegación, colecciones y detalles.
+- `src/player-plus.js`, `src/player-adjust.js`, `src/skip-intro.js`: extras del reproductor.
+- `test/`: pruebas automáticas (`pnpm test`); `pnpm run check` revisa la sintaxis.
 
 ## Licencia
 

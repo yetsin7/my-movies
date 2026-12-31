@@ -11,6 +11,13 @@ const {
   generateFrames,
   prepareSubtitles
 } = require('./media-probe');
+const { subtitleKey } = require('./subtitle-probe');
+const { JsonStore } = require('./storage');
+const { isEpisode, seriesKey } = require('./episodes');
+
+// Raised when the title rules change, so saved titles are read again from the file.
+const TITLE_VERSION = 2;
+const SKIPPED_FOLDERS = new Set(['$recycle.bin', 'system volume information']);
 
 /**
  * Generates a consistent SHA-1 hash from input string.
@@ -41,6 +48,7 @@ async function walk(root) {
       if (entry.name.startsWith('.')) continue;
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) {
+        if (SKIPPED_FOLDERS.has(entry.name.toLowerCase())) continue;
         queue.push(full);
       } else if (entry.isFile() && VIDEO_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
         results.push(full);
@@ -88,7 +96,8 @@ class Library {
    * @param {Function} [options.onUpdate] Called whenever the movie list changes during a scan.
    */
   constructor({ configPath, cacheDir, ffmpegPath, ffprobePath, onProgress, onUpdate } = {}) {
-    this.configPath = configPath;
+    this.store = new JsonStore(configPath);
+    this.offlineFolders = [];
     this.cacheDir = cacheDir;
     this.ffmpegPath = ffmpegPath || 'ffmpeg';
     this.ffprobePath = ffprobePath || 'ffprobe';
@@ -110,16 +119,10 @@ class Library {
    * @returns {Promise<object>} Current library state.
    */
   async load() {
-    try {
-      const raw = await fsp.readFile(this.configPath, 'utf8');
-      this.state = { ...this.state, ...JSON.parse(raw) };
-      if (Array.isArray(this.state.movies)) {
-        this.state.movies = this.state.movies.map((m) => ({
-          ...m,
-          title: resolveTitle(m.title, m.path)
-        }));
-      }
-    } catch {}
+    const saved = await this.store.load();
+    if (saved) this.state = { ...this.state, ...saved };
+    for (const key of ['folders', 'movies']) if (!Array.isArray(this.state[key])) this.state[key] = [];
+    for (const key of ['favorites', 'progress']) this.state[key] ||= {};
     return this.state;
   }
 
@@ -128,8 +131,7 @@ class Library {
    * @returns {Promise<void>}
    */
   async save() {
-    await fsp.mkdir(path.dirname(this.configPath), { recursive: true });
-    await fsp.writeFile(this.configPath, JSON.stringify(this.state, null, 2), 'utf8');
+    await this.store.save(this.state);
   }
 
   /**
@@ -191,10 +193,89 @@ class Library {
    * @param {object} movie Movie to store.
    */
   upsertMovie(movie) {
+    // The user may have changed these while the file was being analysed.
+    movie.favorite = Boolean(this.state.favorites[movie.id]);
+    movie.progress = this.state.progress[movie.id] || null;
     const index = this.state.movies.findIndex((m) => m.id === movie.id);
     if (index >= 0) this.state.movies[index] = movie;
     else this.state.movies.push(movie);
     this.state.movies.sort((a, b) => b.modifiedAt - a.modifiedAt);
+  }
+
+  /** Metadata of one video file, without frames or subtitles. */
+  async describe(filePath, stat, id) {
+    const info = await probe(filePath, this.ffprobePath);
+    const title = resolveTitle(info.tags?.title, filePath);
+    return {
+      id,
+      path: filePath,
+      title,
+      titleVersion: TITLE_VERSION,
+      filename: path.basename(filePath),
+      folder: path.dirname(filePath),
+      extension: path.extname(filePath).toLowerCase(),
+      modifiedAt: stat.mtimeMs,
+      fileSizeOnDisk: stat.size,
+      duration: info.duration,
+      size: info.size || stat.size,
+      bitrate: info.bitrate,
+      format: info.format,
+      streams: info.streams,
+      hdr: info.hdr,
+      // A file still being copied or downloaded has no readable video yet.
+      unreadable: !info.streams.video.length && !info.toolMissing,
+      year: detectYear(title, path.basename(filePath)),
+      favorite: Boolean(this.state.favorites[id]),
+      progress: this.state.progress[id] || null,
+      frames: [],
+      playableSubtitles: []
+    };
+  }
+
+  /** Frames and subtitles belong to one exact file: a replaced video must not show the old ones. */
+  async refreshCache(id, stat) {
+    const folder = path.join(this.cacheDir, id);
+    const stampFile = path.join(folder, 'source.txt');
+    const stamp = stat.size + ':' + Math.floor(stat.mtimeMs);
+    const saved = await fsp.readFile(stampFile, 'utf8').catch(() => null);
+    if (saved === stamp) return;
+    // Caches made before the stamp existed are valid when they are newer than the video.
+    const frame = saved === null ? await fsp.stat(path.join(folder, 'best-0.jpg')).catch(() => null) : null;
+    if (!frame || frame.mtimeMs < stat.mtimeMs) await fsp.rm(folder, { recursive: true, force: true });
+    await fsp.mkdir(folder, { recursive: true });
+    await fsp.writeFile(stampFile, stamp, 'utf8');
+  }
+
+  /**
+   * Brings one file up to date, reusing whatever is still valid.
+   * @returns {Promise<{movie: object, cached: boolean}|null>} Null when there is nothing to show.
+   */
+  async analyse(filePath, previous) {
+    const stat = await fsp.stat(filePath).catch(() => null);
+    if (!stat?.size) return null;
+    const id = hash(filePath.toLowerCase());
+    const sameFile = previous?.titleVersion === TITLE_VERSION &&
+      Number(previous.modifiedAt) === Number(stat.mtimeMs) &&
+      Number(previous.fileSizeOnDisk || previous.size || 0) === Number(stat.size);
+    if (sameFile && previous.unreadable) return { movie: previous, cached: true };
+    const unchanged = sameFile && previous.streams?.video?.length;
+    const movie = unchanged ? { ...previous } : await this.describe(filePath, stat, id);
+    if (movie.unreadable) return { movie, cached: false };
+
+    let cached = Boolean(unchanged);
+    if (!unchanged) await this.refreshCache(id, stat);
+    if (!movie.frames?.length || movie.framesVersion !== FRAME_VERSION) {
+      movie.frames = await generateFrames(movie, this.cacheDir, this.ffmpegPath, 5);
+      movie.framesVersion = FRAME_VERSION;
+      cached = false;
+    }
+    const subtitles = await subtitleKey(filePath);
+    if (!movie.playableSubtitles || movie.subtitleKey !== subtitles) {
+      movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
+      movie.subtitleKey = subtitles;
+      cached = false;
+    }
+    return { movie, cached };
   }
 
   /**
@@ -204,83 +285,38 @@ class Library {
    */
   async runScan() {
     const all = [];
+    const offline = [];
     for (const folder of this.state.folders) {
-      all.push(...await walk(folder));
+      const reachable = await fsp.readdir(folder).then(() => true, () => false);
+      if (reachable) all.push(...await walk(folder));
+      else offline.push(folder);
     }
-    const unique = [...new Set(all)];
-    const previous = new Map((this.state.movies || []).map((movie) => [movie.path.toLowerCase(), movie]));
+    this.offlineFolders = offline;
+    const unique = [...new Map(all.map((filePath) => [filePath.toLowerCase(), filePath])).values()];
+    const previous = new Map(this.state.movies.map((movie) => [movie.path.toLowerCase(), movie]));
     const found = new Set(unique.map((filePath) => filePath.toLowerCase()));
-    // Drop entries whose file or folder is gone; keep the rest visible while scanning.
-    this.state.movies = (this.state.movies || []).filter((movie) => found.has(movie.path.toLowerCase()));
+    // Drop entries whose file is gone. A disconnected drive is not a deletion: its movies stay.
+    this.state.movies = this.state.movies.filter((movie) =>
+      found.has(movie.path.toLowerCase()) || isInsideAny(movie.path, offline));
     let done = 0;
+    let analysed = 0;
     this.onProgress({ done, total: unique.length });
     this.onUpdate();
 
     for (const filePath of unique) {
-      const stat = await fsp.stat(filePath).catch(() => null);
-      if (!stat) continue;
-
-      const id = hash(filePath.toLowerCase());
-      const cached = previous.get(filePath.toLowerCase());
-      const unchanged = cached?.streams?.video?.length &&
-        Number(cached.modifiedAt) === Number(stat.mtimeMs) &&
-        Number(cached.fileSizeOnDisk || cached.size || 0) === Number(stat.size);
-
-      let movie;
-      if (unchanged) {
-        movie = {
-          ...cached,
-          title: resolveTitle(cached.title, filePath),
-          favorite: Boolean(this.state.favorites[id]),
-          progress: this.state.progress[id] || null
-        };
-        if (!movie.frames?.length || movie.framesVersion !== FRAME_VERSION) {
-          movie.frames = await generateFrames(movie, this.cacheDir, this.ffmpegPath, 5);
-          movie.framesVersion = FRAME_VERSION;
-        }
-        if (!movie.playableSubtitles) {
-          movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
-        }
-      } else {
-        const info = await probe(filePath, this.ffprobePath);
-        const movieTitle = resolveTitle(info.tags?.title, filePath);
-
-        movie = {
-          id,
-          path: filePath,
-          title: movieTitle,
-          filename: path.basename(filePath),
-          folder: path.dirname(filePath),
-          extension: path.extname(filePath).toLowerCase(),
-          modifiedAt: stat.mtimeMs,
-          fileSizeOnDisk: stat.size,
-          duration: info.duration,
-          size: info.size || stat.size,
-          bitrate: info.bitrate,
-          format: info.format,
-          streams: info.streams,
-          hdr: info.hdr,
-          year: detectYear(movieTitle, path.basename(filePath)),
-          favorite: Boolean(this.state.favorites[id]),
-          progress: this.state.progress[id] || null,
-          frames: [],
-          playableSubtitles: []
-        };
-        movie.frames = await generateFrames(movie, this.cacheDir, this.ffmpegPath, 5);
-        movie.framesVersion = FRAME_VERSION;
-        movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
-      }
-
-      this.upsertMovie(movie);
-      done += 1;
-      this.onProgress({
-        done,
-        total: unique.length,
-        title: movie.title,
-        cached: unchanged
+      // One damaged video or a full disk must not stop the rest of the library.
+      const result = await this.analyse(filePath, previous.get(filePath.toLowerCase())).catch((error) => {
+        console.error('Could not analyse', filePath, error.message);
+        return null;
       });
+      done += 1;
+      if (!result) continue;
+      this.onProgress({ done, total: unique.length, title: result.movie.title, cached: result.cached });
+      if (result.cached) continue;
+      this.upsertMovie(result.movie);
       this.onUpdate();
-      if (!unchanged && done % 10 === 0) await this.save();
+      analysed += 1;
+      if (analysed % 10 === 0) await this.save();
     }
 
     await this.save();
@@ -322,31 +358,10 @@ class Library {
     const known = this.state.movies.find((movie) => movie.id === id);
     if (known?.streams?.video?.length) return known;
 
-    const info = await probe(resolved, this.ffprobePath);
-    if (known && !info.streams.video.length) return known;
-    const title = resolveTitle(info.tags?.title, resolved);
-    const movie = {
-      id,
-      path: resolved,
-      title,
-      filename: path.basename(resolved),
-      folder: path.dirname(resolved),
-      extension: path.extname(resolved).toLowerCase(),
-      modifiedAt: stat.mtimeMs,
-      fileSizeOnDisk: stat.size,
-      duration: info.duration,
-      size: info.size || stat.size,
-      bitrate: info.bitrate,
-      format: info.format,
-      streams: info.streams,
-      hdr: info.hdr,
-      year: detectYear(title, path.basename(resolved)),
-      favorite: Boolean(this.state.favorites[id]),
-      progress: this.state.progress[id] || null,
-      frames: known?.frames || [],
-      framesVersion: known?.framesVersion,
-      playableSubtitles: []
-    };
+    const movie = await this.describe(resolved, stat, id);
+    if (known && !movie.streams.video.length) return known;
+    await this.refreshCache(id, stat);
+    movie.subtitleKey = await subtitleKey(resolved);
     movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
     const libraryEntry = this.state.movies.find((entry) => entry.id === id);
     if (libraryEntry) {
@@ -387,6 +402,28 @@ class Library {
     await this.save();
   }
 
+  /** Intro of a movie; episodes also share the latest one saved in their series. */
+  findIntro(movie) {
+    return this.state.intros?.[movie.id]
+      || (isEpisode(movie) && this.state.intros?.[seriesKey(movie)]) || null;
+  }
+
+  /**
+   * Stores the intro range for a movie and its series; null removes both.
+   * @param {object} movie Movie the range was marked on.
+   * @param {{start: number, end: number}|null} range Seconds.
+   */
+  async setIntro(movie, range) {
+    const intros = { ...this.state.intros };
+    // A film's intro must never apply to its neighbours: it could skip dialogue.
+    for (const key of isEpisode(movie) ? [movie.id, seriesKey(movie)] : [movie.id]) {
+      if (range) intros[key] = range;
+      else delete intros[key];
+    }
+    this.state.intros = intros;
+    await this.save();
+  }
+
   /**
    * Toggles the favorite status for a movie.
    * @param {string} id Unique movie hash.
@@ -398,6 +435,22 @@ class Library {
     if (movie) movie.favorite = this.state.favorites[id];
     await this.save();
     return Boolean(this.state.favorites[id]);
+  }
+
+  /**
+   * Marks a movie as watched, or forgets its progress so it leaves "continue watching".
+   * @param {string} id Unique movie hash.
+   * @param {boolean} watched New state.
+   * @returns {Promise<object|null>} Updated progress record.
+   */
+  async setWatched(id, watched) {
+    const movie = this.find(id);
+    if (!movie) return null;
+    if (watched) return this.setProgress(id, movie.duration || 1, movie.duration || 1);
+    delete this.state.progress[id];
+    movie.progress = null;
+    await this.save();
+    return null;
   }
 
   /**

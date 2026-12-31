@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Generates the My Movies brand assets from a single SVG definition:
+ * Generates the Netplix brand assets from a single SVG definition:
  *   src/assets/logo.svg           in-app logo
  *   src/assets/icon.png           window icon (256 px)
  *   build/icon.ico                Windows executable, installer and shortcuts
@@ -23,47 +23,40 @@ const ASSETS_DIR = path.join(ROOT, 'src', 'assets');
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const DETAIL_MIN_SIZE = 64;
 
-const M_PATH = 'M232 760V264h100l180 256 180-256h100v496H692V452L544 664h-64L332 452v308z';
+let gradientScope = 0;
 
 /**
- * Builds the logo SVG.
+ * Builds the Netplix logo from two shapes: a big play button with one corner notched out, which
+ * turns it into the first stem and diagonal of an "N", and a red bar that completes the letter.
  * @param {number} size Rendered width/height in pixels.
- * @param {boolean} detailed Include film-strip perforations (too noisy below ~64 px).
+ * @param {boolean} detailed False opens the notch and the gap, so they survive below ~64 px.
  * @returns {string} SVG markup.
  */
 function logoSvg(size, detailed = true) {
-  const perforations = detailed
-    ? '<g fill="#2a0003" fill-opacity=".3">' + Array.from({ length: 10 }, (_, i) => {
-      const x = 90 + i * 88;
-      return `<rect x="${x}" y="56" width="52" height="52" rx="13"/><rect x="${x}" y="916" width="52" height="52" rx="13"/>`;
-    }).join('') + '</g>'
-    : '';
+  const id = 'n' + (gradientScope += 1);
+  const play = detailed
+    ? 'M218 236L656 512L534 589L342 468V714L218 792Z'
+    : 'M214 236L626 512L520 582L352 470V704L214 792Z';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="140" y1="60" x2="880" y2="980" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ff4650"/>
-      <stop offset=".55" stop-color="#d4101b"/>
-      <stop offset="1" stop-color="#7a0008"/>
+    <linearGradient id="${id}-bg" x1="100" y1="0" x2="900" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b45ff"/>
+      <stop offset=".5" stop-color="#4a1fc4"/>
+      <stop offset="1" stop-color="#120b45"/>
     </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".3"/>
+    <radialGradient id="${id}-glow" cx="250" cy="120" r="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/>
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="${id}-bar" x1="790" y1="200" x2="790" y2="830" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5a62"/>
+      <stop offset="1" stop-color="#f0162a"/>
     </linearGradient>
-    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#ffd6d9"/>
-    </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#3a0004" flood-opacity=".55"/>
-    </filter>
-    <clipPath id="clip"><rect width="1024" height="1024" rx="236"/></clipPath>
   </defs>
-  <g clip-path="url(#clip)">
-    <rect width="1024" height="1024" fill="url(#bg)"/>
-    <rect width="1024" height="560" fill="url(#sheen)"/>
-    ${perforations}
-    <path d="${M_PATH}" fill="url(#mark)" filter="url(#shadow)"/>
-  </g>
+  <rect width="1024" height="1024" rx="236" fill="url(#${id}-bg)"/>
+  <rect width="1024" height="1024" rx="236" fill="url(#${id}-glow)"/>
+  <path d="${play}" fill="#fff" stroke="#fff" stroke-width="72" stroke-linejoin="round"/>
+  <path d="M790 266V762" fill="none" stroke="url(#${id}-bar)" stroke-width="134" stroke-linecap="round"/>
 </svg>`;
 }
 
@@ -160,10 +153,10 @@ function buildBmp(bitmap, width, height) {
 }
 
 function sidebarHtml() {
-  return `<div style="width:164px;height:314px;position:relative;overflow:hidden;color:#fff;font-family:'Segoe UI',Arial,sans-serif;background:linear-gradient(180deg,#0b0b0d 0%,#1d0508 100%)">
-    <div style="position:absolute;inset:0;background:radial-gradient(circle at 15% 105%,rgba(255,57,67,.32),transparent 65%)"></div>
+  return `<div style="width:164px;height:314px;position:relative;overflow:hidden;color:#fff;font-family:'Segoe UI',Arial,sans-serif;background:linear-gradient(180deg,#0b0b0d 0%,#14093a 100%)">
+    <div style="position:absolute;inset:0;background:radial-gradient(circle at 15% 105%,rgba(139,69,255,.4),transparent 65%)"></div>
     <div style="position:absolute;left:22px;top:30px">${logoSvg(120, true)}</div>
-    <div style="position:absolute;left:22px;top:172px;font-weight:800;letter-spacing:.2em;font-size:15px">MY MOVIES</div>
+    <div style="position:absolute;left:22px;top:172px;font-weight:800;letter-spacing:.2em;font-size:15px">NETPLIX</div>
     <div style="position:absolute;left:22px;top:196px;font-size:9px;letter-spacing:.34em;color:#a0a0aa">LOCAL CINEMA</div>
   </div>`;
 }

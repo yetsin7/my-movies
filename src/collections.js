@@ -29,12 +29,17 @@
   function neighbour(movie, step) {
     const collection = collectionOf(movie);
     if (!collection) return null;
-    return byId(collection.ids[collection.ids.indexOf(movie.id) + step]) || null;
+    // A file still being copied cannot be played: go on to the next one that can.
+    for (let index = collection.ids.indexOf(movie.id) + step; collection.ids[index]; index += step) {
+      const candidate = byId(collection.ids[index]);
+      if (candidate && !candidate.unreadable) return candidate;
+    }
+    return null;
   }
 
   /** Most recently watched first; a finished movie is replaced by the one that follows it. */
   function continueList() {
-    const watched = state.movies.filter((movie) => movie.progress?.seconds > 30)
+    const watched = state.movies.filter((movie) => movie.progress?.seconds > 5)
       .sort((a, b) => (b.progress.updatedAt || 0) - (a.progress.updatedAt || 0));
     const result = [];
     for (const movie of watched) {
@@ -50,7 +55,7 @@
   function renderMenu() {
     const menu = $('collectionMenu');
     menu.innerHTML = '';
-    for (const collection of state.collections) {
+    for (const collection of byRecency()) {
       const view = 'collection:' + collection.name;
       const button = actionButton('collection-chip' + (state.currentView === view ? ' active' : ''), '', () => {
         state.currentView = state.currentView === view ? 'home' : view;
@@ -62,6 +67,46 @@
         element('span', '', collection.ids.length + (collection.ids.length === 1 ? ' título' : ' títulos')));
       menu.appendChild(button);
     }
+  }
+
+  /** Collections watched most recently go first. */
+  function byRecency() {
+    const last = (collection) => Math.max(0, ...collection.ids.map((id) => byId(id)?.progress?.updatedAt || 0));
+    return [...state.collections].sort((a, b) => last(b) - last(a));
+  }
+
+  /** Alternates unwatched titles of each ordered collection, so other universes show up too. */
+  function suggestions(exclude) {
+    const queues = byRecency().filter((collection) => collection.ordered).reverse()
+      .map((collection) => collection.ids.map(byId)
+        .filter((movie) => movie && !movie.unreadable && !movie.progress && !exclude.includes(movie)).slice(0, 6));
+    const mix = [];
+    for (let turn = 0; turn < 6; turn += 1) {
+      for (const queue of queues) if (queue[turn]) mix.push(queue[turn]);
+    }
+    return mix.slice(0, 14);
+  }
+
+  function addHomeRows() {
+    const resume = continueList();
+    const current = resume[0];
+    const extra = [];
+    let around = [];
+    if (current) {
+      const sides = [[neighbour(current, -1), 'Anterior'], [neighbour(current, 1), 'Siguiente']].filter(([movie]) => movie);
+      around = sides.map(([movie]) => movie);
+      if (sides.length) {
+        const row = makeRow('Antes y después de ' + current.title, around);
+        row.querySelectorAll('.movie-card').forEach((card, index) =>
+          card.appendChild(element('span', 'side-label', sides[index][1])));
+        extra.push(row);
+      }
+    }
+    const mix = suggestions([...resume, ...around]);
+    if (mix.length) extra.push(makeRow('Sugerencias para ti', mix));
+    const first = rows.firstElementChild;
+    if (resume.length && first) first.after(...extra);
+    else rows.prepend(...extra);
   }
 
   async function saveOrder(collection, ids) {
@@ -86,7 +131,7 @@
     position.addEventListener('change', () =>
       move(collection, index, Math.min(collection.ids.length, Math.max(1, Number(position.value) || 1)) - 1));
     const image = element('img');
-    image.src = img(movie, 0);
+    if (img(movie, 0)) image.src = img(movie, 0);
     image.alt = '';
     image.loading = 'lazy';
     const text = element('div', 'order-text');
@@ -107,25 +152,25 @@
   }
 
   function missingSection(collection, query) {
-  const section = element('details', 'missing');
-  section.open = true;
-  section.appendChild(element('summary', '', 'Te faltan ' + collection.missing.length + ' de ' + collection.total + ' títulos de tu lista'));
-  const list = element('ul');
-  for (const entry of collection.missing) {
-    if (query && !entry.title.toLowerCase().includes(query)) continue;
-    list.appendChild(element('li', '', entry.number + '. ' + entry.title + ' (' + entry.year + ')'));
+    const section = element('details', 'missing');
+    section.open = true;
+    section.appendChild(element('summary', '', 'Te faltan ' + collection.missing.length + ' de ' + collection.total + ' títulos de tu lista'));
+    const list = element('ul');
+    for (const entry of collection.missing) {
+      if (query && !plain(entry.title).includes(query)) continue;
+      list.appendChild(element('li', '', entry.number + '. ' + entry.title + ' (' + entry.year + ')'));
+    }
+    section.appendChild(list);
+    return section;
   }
-  section.appendChild(list);
-  return section;
-}
 
   function renderCollection(name) {
     const collection = state.collections.find((entry) => entry.name === name);
     if (!collection) return false;
-    const query = state.query.toLowerCase();
+    const query = plain(state.query);
     const movies = collection.ids.map(byId).filter(Boolean);
     const next = continueList().find((movie) => collection.ids.includes(movie.id))
-      || movies.find((movie) => !finished(movie)) || movies[0];
+      || movies.find((movie) => !movie.unreadable && !finished(movie)) || movies.find((movie) => !movie.unreadable);
     $('viewTitle').textContent = label(collection);
 
     const toolbar = element('div', 'order-toolbar');
@@ -138,7 +183,7 @@
 
     const list = element('ol', 'order-list');
     movies.forEach((movie, index) => {
-      if (!query || (movie.title + ' ' + movie.filename).toLowerCase().includes(query)) {
+      if (!query || plain(movie.title + ' ' + movie.filename).includes(query)) {
         list.appendChild(orderRow(collection, movie, index));
       }
     });
@@ -270,6 +315,6 @@
     new MutationObserver(syncPreview).observe(dialog, { attributes: true, attributeFilter: ['open'] });
   }
 
-  window.Collections = { renderMenu, renderCollection, continueList, updatePlayerNav, cancelNext, showPreview };
+  window.Collections = { addHomeRows, renderMenu, renderCollection, continueList, finished, playNeighbour, updatePlayerNav, cancelNext, showPreview };
   render();
 })();

@@ -29,7 +29,6 @@ function run(binary, args) {
 }
 
 const AUDIO_CODECS_SUPPORTED_BY_CHROMIUM = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac']);
-const audioCopyPromises = new Map();
 
 function needsAudioTranscode(movie) {
   const audio = movie.streams?.audio || [];
@@ -44,62 +43,26 @@ function defaultAudioTrack(movie) {
   return defaultIndex >= 0 ? defaultIndex : 0;
 }
 
-async function createAudioCompatibleCopy(movie, trackIndex, cacheDir, ffmpegPath) {
-  if (!Number.isInteger(trackIndex) || trackIndex < 0 || trackIndex >= (movie.streams?.audio?.length || 0)) {
-    throw new Error('Pista de audio no válida.');
-  }
-  const stat = await fsp.stat(movie.path);
-  const output = path.join(cacheDir, `${movie.id}-${stat.size}-${Math.floor(stat.mtimeMs)}-${trackIndex}.m4a`);
-  if (await fsp.access(output).then(() => true, () => false)) return output;
-
-  let conversion = audioCopyPromises.get(output);
-  if (!conversion) {
-    conversion = (async () => {
-      await fsp.mkdir(cacheDir, { recursive: true });
-      const temporary = output.replace(/\.m4a$/, '.tmp.m4a');
-      try {
-        await run(ffmpegPath, [
-          '-hide_banner', '-loglevel', 'error', '-y',
-          '-i', movie.path,
-          '-map', `0:a:${trackIndex}`,
-          '-vn',
-          '-ac', '2',
-          '-c:a', 'aac',
-          '-b:a', '256k',
-          temporary
-        ]);
-        await fsp.rename(temporary, output);
-      } catch (error) {
-        await fsp.unlink(temporary).catch(() => {});
-        throw new Error(`No se pudo preparar el audio compatible: ${error.message}`);
-      }
-    })();
-    audioCopyPromises.set(output, conversion);
-  }
-
-  try {
-    await conversion;
-    return output;
-  } finally {
-    if (audioCopyPromises.get(output) === conversion) audioCopyPromises.delete(output);
-  }
-}
-
 /**
  * Cleans movie filenames into readable display titles.
  * @param {string} filename File path or file name.
  * @returns {string} Sanitized title.
  */
 function cleanTitle(filename) {
-  const stem = path.basename(filename, path.extname(filename))
-    .replace(/^[\d\s._\-⭐★]+\s*/, '')
+  // Only a video extension is removed: "Vol. 3" or "Mr. Nobody" also look like one to path.extname.
+  const extension = path.extname(filename);
+  const name = path.basename(filename, VIDEO_EXTENSIONS.has(extension.toLowerCase()) ? extension : '');
+  const stem = name
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, ' ')
+    // "12. Ant-Man" and "01 Cars" carry a list number; "21 Jump Street" and "1917" do not.
+    .replace(/^[\s._\-]*(?:\d{1,3}\s*[.\-_)](?!\d)|0\d(?=\s))?[\s._\-]*/, '')
     .replace(/\b\d+([.,]\d+)?\s*(gb|mb|gib|mib)\b/gi, ' ')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
     .replace(/\b(2160p|1080p|720p|480p|4k|uhd|hdr10\+?|dolby[ ._-]?vision|hdr|bluray|blu-ray|webrip|web-dl|x264|x265|h264|h265|hevc|av1|aac|dts|remux|dual|60fps)\b/gi, ' ')
     .replace(/[._]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return stem || path.basename(filename, path.extname(filename));
+  return stem || name;
 }
 
 /**
@@ -148,7 +111,7 @@ function normalizeLanguage(value) {
 function streamSummary(streams = []) {
   return {
     video: streams
-      .filter((s) => s.codec_type === 'video')
+      .filter((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
       .map((s) => ({
         index: s.index,
         codec: s.codec_name,
@@ -250,6 +213,7 @@ async function probe(filePath, ffprobePath) {
       format: '',
       tags: {},
       streams: { video: [], audio: [], subtitles: [] },
+      toolMissing: error.code === 'ENOENT',
       hdr: null
     };
   }
@@ -337,7 +301,7 @@ async function generateFrames(movie, cacheDir, ffmpegPath, count = 5) {
 module.exports = {
   VIDEO_EXTENSIONS,
   FRAME_VERSION,
-SUBTITLE_EXTENSIONS,
+  SUBTITLE_EXTENSIONS,
   cleanTitle,
   resolveTitle,
   detectYear,
@@ -345,7 +309,6 @@ SUBTITLE_EXTENSIONS,
   probe,
   needsAudioTranscode,
   defaultAudioTrack,
-  createAudioCompatibleCopy,
   generateFrames,
   prepareSubtitles
 };

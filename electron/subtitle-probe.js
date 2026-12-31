@@ -42,6 +42,8 @@ async function adjacentSubtitles(videoPath) {
   return entries
     .filter((e) => e.isFile() && SUBTITLE_EXTENSIONS.has(path.extname(e.name).toLowerCase()))
     .filter((e) => path.basename(e.name, path.extname(e.name)).toLowerCase().startsWith(base))
+    // "Movie 1" must not take the subtitles of "Movie 10".
+    .filter((e) => !/^[\p{L}\d]/u.test(path.basename(e.name, path.extname(e.name)).slice(base.length)))
     .map((e) => ({
       path: path.join(dir, e.name),
       label: path.basename(e.name),
@@ -72,6 +74,35 @@ function inferSubtitleLanguage(filename) {
 }
 
 /**
+ * Decodes a subtitle file. Many Spanish .srt files are Windows-1252, which FFmpeg rejects.
+ * @param {Buffer} buffer File content.
+ * @returns {string} Text.
+ */
+function decodeSubtitle(buffer) {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer);
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder('utf-16be').decode(buffer);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-1252').decode(buffer);
+  }
+}
+
+/**
+ * Identifies the subtitle files next to a video, so adding or editing one is noticed.
+ * @param {string} videoPath Path to video file.
+ * @returns {Promise<string>} Key that changes with the files.
+ */
+async function subtitleKey(videoPath) {
+  const files = await adjacentSubtitles(videoPath);
+  const parts = await Promise.all(files.map(async (file) => {
+    const stat = await fsp.stat(file.path).catch(() => null);
+    return file.label + ':' + (stat ? stat.size + ':' + Math.floor(stat.mtimeMs) : '');
+  }));
+  return parts.sort().join('|');
+}
+
+/**
  * Converts external subtitle to WebVTT format for browser player.
  * @param {object} subtitle External subtitle descriptor.
  * @param {string} movieDir Movie cache directory.
@@ -81,19 +112,21 @@ function inferSubtitleLanguage(filename) {
  */
 async function convertExternalSubtitle(subtitle, movieDir, ffmpegPath, index) {
   const out = path.join(movieDir, 'external-sub-' + index + '.vtt');
-  if (subtitle.extension === '.vtt') {
-    try {
-      await fsp.copyFile(subtitle.path, out);
-      return out;
-    } catch {
-      return subtitle.path;
-    }
-  }
+  const source = path.join(movieDir, 'source-sub-' + index + subtitle.extension);
   try {
-    await run(ffmpegPath, ['-y', '-i', subtitle.path, '-f', 'webvtt', out]);
+    const text = decodeSubtitle(await fsp.readFile(subtitle.path));
+    if (subtitle.extension === '.vtt') {
+      await fsp.writeFile(out, text, 'utf8');
+      return out;
+    }
+    await fsp.writeFile(source, text, 'utf8');
+    await run(ffmpegPath, ['-y', '-i', source, '-f', 'webvtt', out]);
     return out;
-  } catch {
+  } catch (error) {
+    console.warn('Could not convert subtitle:', error.message);
     return null;
+  } finally {
+    await fsp.unlink(source).catch(() => {});
   }
 }
 
@@ -116,15 +149,19 @@ async function extractEmbeddedSubtitles(movie, cacheDir, ffmpegPath) {
     try {
       await fsp.access(output);
     } catch {
+      // Written aside first: a conversion cut short must not pass for a complete one next time.
+      const temporary = output + '.tmp';
       try {
         await run(ffmpegPath, [
           '-y',
           '-i', movie.path,
           '-map', '0:' + stream.index,
           '-f', 'webvtt',
-          output
+          temporary
         ]);
+        await fsp.rename(temporary, output);
       } catch {
+        await fsp.unlink(temporary).catch(() => {});
         continue;
       }
     }
@@ -171,6 +208,8 @@ module.exports = {
   SUBTITLE_EXTENSIONS,
   TEXT_SUBTITLE_CODECS,
   adjacentSubtitles,
+  subtitleKey,
+  decodeSubtitle,
   inferSubtitleLanguage,
   convertExternalSubtitle,
   extractEmbeddedSubtitles,
