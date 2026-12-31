@@ -32,11 +32,13 @@
   }
 
   function neighbour(movie, step) {
-    const collection = collectionOf(movie);
-    if (!collection) return null;
+    // A video opened from the Explorer follows the order of its own folder.
+    const list = collectionOf(movie)?.ids.map(byId) || state.folderMates || [];
+    const position = list.findIndex((item) => item?.id === movie?.id);
+    if (position < 0) return null;
     // A file still being copied cannot be played: go on to the next one that can.
-    for (let index = collection.ids.indexOf(movie.id) + step; collection.ids[index]; index += step) {
-      const candidate = byId(collection.ids[index]);
+    for (let index = position + step; index >= 0 && index < list.length; index += step) {
+      const candidate = list[index];
       if (candidate && !candidate.unreadable) return candidate;
     }
     return null;
@@ -218,8 +220,11 @@
     playMovie(target);
   }
 
-  function updatePlayerNav() {
-    cancelNext();
+  /** Also called when the library changes: the next film may have just been found. */
+  function refreshNav() {
+    const following = neighbour(state.activeMovie, 1);
+    $('nextLabel').classList.toggle('hidden', !following);
+    if (following) $('nextLabel').querySelector('strong').textContent = following.title;
     for (const [id, step, text] of [['prevMovie', -1, 'Anterior'], ['nextMovie', 1, 'Siguiente']]) {
       const target = neighbour(state.activeMovie, step);
       $(id).disabled = !target;
@@ -227,9 +232,32 @@
     }
   }
 
+  function updatePlayerNav() {
+    cancelNext();
+    dismissedFor = null;
+    refreshNav();
+  }
+
+  // ---- Suggestion during the end credits ---------------------------------------
+
+  const CREDITS_SHARE = 0.05, CREDITS_MAX = 420, CREDITS_MIN = 20;
+  let dismissedFor = null;
+
+  /** Proposes the next film without a countdown: many have scenes after the credits. */
+  function suggestNearEnd() {
+    if (countdown || !videoPlayer.duration) return;
+    const left = videoPlayer.duration - videoPlayer.currentTime;
+    const credits = Math.max(CREDITS_MIN, Math.min(CREDITS_MAX, videoPlayer.duration * CREDITS_SHARE));
+    const target = left < credits && dismissedFor !== state.activeMovie?.id ? neighbour(state.activeMovie, 1) : null;
+    $('nextUp').classList.toggle('hidden', !target);
+    if (!target) return;
+    $('nextCount').textContent = 'A continuación';
+    $('nextTitle').textContent = target.title;
+  }
+
   function offerNext() {
     const target = neighbour(state.activeMovie, 1);
-    if (!target) return;
+    if (!target || dismissedFor === state.activeMovie?.id) return;
     let seconds = NEXT_DELAY;
     const show = () => { $('nextCount').textContent = 'Siguiente en ' + seconds + ' s'; };
     $('nextTitle').textContent = target.title;
@@ -246,7 +274,12 @@
   $('prevMovie').addEventListener('click', () => playNeighbour(-1));
   $('nextMovie').addEventListener('click', () => playNeighbour(1));
   $('nextPlay').addEventListener('click', () => playNeighbour(1));
-  $('nextCancel').addEventListener('click', cancelNext);
+  $('nextLabel').addEventListener('click', () => playNeighbour(1));
+  $('nextCancel').addEventListener('click', () => {
+    dismissedFor = state.activeMovie?.id;
+    cancelNext();
+  });
+  videoPlayer.addEventListener('timeupdate', suggestNearEnd);
   videoPlayer.addEventListener('ended', offerNext);
   videoPlayer.addEventListener('play', cancelNext);
 
@@ -322,6 +355,6 @@
     new MutationObserver(syncPreview).observe(dialog, { attributes: true, attributeFilter: ['open'] });
   }
 
-  window.Collections = { addHomeRows, renderMenu, renderCollection, continueList, finished, playNeighbour, updatePlayerNav, cancelNext, showPreview };
+  window.Collections = { addHomeRows, renderMenu, renderCollection, continueList, finished, playNeighbour, refreshNav, updatePlayerNav, cancelNext, showPreview };
   render();
 })();

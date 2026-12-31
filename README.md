@@ -35,7 +35,8 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`, hasta 200% (el doble, con limitador para no distorsionar).
 - Un clic o toque en la imagen solo muestra u oculta los controles; pausar y reanudar se hace con el botón central (o la barra espaciadora).
 - Colecciones por carpeta (Marvel, Tolkien…) en orden numérico, completado con el TXT de orden; se puede reordenar a mano o restaurar el orden automático.
-- Anterior/siguiente y reproducción automática de la siguiente película o episodio.
+- Anterior/siguiente y reproducción automática de la siguiente película o episodio. También si abres el video desde el Explorador: usa el orden numérico de su carpeta.
+- La siguiente película siempre a un clic en el reproductor, y propuesta durante los créditos.
 - «Continuar viendo» y vista previa en la portada del momento de mayor intensidad de audio.
 - Lista de los títulos del TXT que faltan en cada colección.
 - Botón de portada en el reproductor para elegir la escena de la vista previa.

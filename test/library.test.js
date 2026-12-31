@@ -64,6 +64,32 @@ test('a disconnected folder keeps its movies and a deleted file loses its entry'
   assert.deepEqual(library.offlineFolders, [offline]);
 });
 
+test('a new library is listed at once, before the slow analysis', async (t) => {
+  const dir = await tempDir(t);
+  const media = path.join(dir, 'Marvel');
+  await fs.mkdir(media);
+  for (const name of ['01. ⭐ Iron Man (2008).mkv', '2. The Incredible Hulk (2008) (opcional).mp4', '10. Guardianes (2014).mp4']) {
+    await fs.writeFile(path.join(media, name), 'x');
+  }
+  let first = null;
+  const library = new Library({
+    configPath: path.join(dir, 'library.json'), cacheDir: path.join(dir, 'cache'), ffprobePath: 'missing', ffmpegPath: 'missing',
+    onUpdate: () => { first ??= library.state.movies.map((movie) => ({ ...movie })); }
+  });
+  library.state.folders = [media];
+  await library.scan();
+  const { ids } = buildCatalog(first, [media]).collections[0];
+  assert.deepEqual(ids.map((id) => first.find((movie) => movie.id === id).title), ['Iron Man', 'The Incredible Hulk', 'Guardianes']);
+});
+
+test('a video opened from outside knows the rest of its folder', async (t) => {
+  const dir = await tempDir(t);
+  for (const name of ['01. A.mkv', '2. B.mp4', 'notas.txt']) await fs.writeFile(path.join(dir, name), 'x');
+  const library = new Library({ configPath: path.join(dir, 'library.json'), cacheDir: path.join(dir, 'cache'), ffprobePath: 'missing' });
+  const movie = await library.openExternal(path.join(dir, '01. A.mkv'));
+  assert.deepEqual((await library.folderMates(movie)).map((item) => item.title).sort(), ['A', 'B']);
+});
+
 test('favorites changed during the analysis are not lost', () => {
   const library = new Library({ configPath: 'unused.json' });
   library.state.favorites.a = true;

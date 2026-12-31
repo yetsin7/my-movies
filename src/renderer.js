@@ -18,7 +18,7 @@ function plain(text){return String(text||'').normalize('NFD').replace(/[\u0300-\
 function setData(next){state.folders=next.folders||[];state.offlineFolders=next.offlineFolders||[];state.movies=next.movies||[];state.collections=next.collections||[];
   if(state.details)state.details=state.movies.find(m=>m.id===state.details.id)||state.details;
   // Closing the player draws the library again: rebuilding it behind the movie only costs frames.
-  if(!state.activeMovie)render();if($('foldersDialog').open)renderFolders()}
+  if(state.activeMovie)window.Collections?.refreshNav();else render();if($('foldersDialog').open)renderFolders()}
 function renderFolders(){const list=$('folderList');list.innerHTML='';if(!state.folders.length){list.innerHTML='<li class="folder-empty">Aún no hay carpetas en tu biblioteca.</li>';return}state.folders.forEach(folder=>{const item=document.createElement('li');item.className='folder-item';const info=document.createElement('div');info.className='folder-info';info.title=folder;const name=document.createElement('span');name.className='folder-name';name.textContent=folder.split(/[\\/]/).filter(Boolean).pop()||folder;const where=document.createElement('span');where.className='folder-path';where.textContent=(state.offlineFolders.includes(folder)?'Sin conexión · ':'')+folder;info.append(name,where);const remove=document.createElement('button');remove.className='folder-remove';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar '+folder);remove.addEventListener('click',async()=>{remove.disabled=true;setData(await window.myMovies.removeFolder(folder))});item.append(info,remove);list.appendChild(item)})}
 function openFolders(){renderFolders();$('foldersDialog').showModal()}
 function filteredMovies(){let items=[...state.movies];if(state.currentView==='favorites')items=items.filter(m=>m.favorite);if(state.currentView==='recent')items.sort((a,b)=>b.modifiedAt-a.modifiedAt);if(state.query){const terms=plain(state.query).split(/\s+/);items=items.filter(m=>{const text=plain(m.title+' '+m.filename+' '+m.folder+' '+(m.year||''));return terms.every(term=>text.includes(term))})}return items}
@@ -60,6 +60,7 @@ function makeCard(movie){
   const quality=movie.unreadable?'INCOMPLETA':[resolution(movie),movie.hdr].filter(Boolean).join(' · ')||movie.extension?.replace('.','').toUpperCase()||'VIDEO';
   const top=document.createElement('div');top.className='card-top';top.innerHTML=(movie.number?'<span class="order-badge">'+movie.number+'</span>':'')+'<span class="quality-badge">'+escapeHtml(quality)+'</span>'+(movie.favorite?'<span class="favorite-dot">'+Icons.svg('heart')+'</span>':'');card.appendChild(top);
   const info=document.createElement('div');info.className='card-info';const started=movie.progress?.duration&&movie.progress.seconds<movie.progress.duration*.95,seen=movie.progress?.duration&&!started,facts=[movie.year,started?'Quedan '+humanDuration(movie.progress.duration-movie.progress.seconds):humanDuration(movie.duration),seen?'Vista':''].filter(Boolean);info.innerHTML='<div class="card-title">'+escapeHtml(movie.title)+'</div><div class="card-meta">'+facts.map(fact=>'<span>'+escapeHtml(fact)+'</span>').join('<span class="dot">•</span>')+'</div><div class="card-hover-actions"><button class="mini-action primary-action" data-play title="Reproducir" aria-label="Reproducir">'+Icons.svg('play')+'</button><button class="mini-action" data-favorite title="Mi lista" aria-label="Mi lista">'+Icons.svg(movie.favorite?'check':'plus')+'</button><button class="mini-action" data-info title="Más información" aria-label="Más información">'+Icons.svg('info')+'</button></div>';card.appendChild(info);
+  if(movie.pending)card.classList.add('pending');
   if(movie.progress?.duration){const p=Math.max(0,Math.min(100,movie.progress.seconds/movie.progress.duration*100)),progress=document.createElement('div');progress.className='progress';progress.innerHTML='<span style="width:'+p+'%"></span>';card.appendChild(progress)}
   card.addEventListener('click',()=>openDetails(movie));card.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===card)openDetails(movie)});
   info.querySelector('[data-play]').addEventListener('click',e=>{e.stopPropagation();playMovie(movie)});info.querySelector('[data-info]').addEventListener('click',e=>{e.stopPropagation();openDetails(movie)});info.querySelector('[data-favorite]').addEventListener('click',async e=>{e.stopPropagation();const result=await window.myMovies.toggleFavorite(movie.id);movie.favorite=result.favorite;render()});
@@ -110,6 +111,7 @@ async function playMovie(movie,{fromStart=false}={}){
     }
     if(request.signal.aborted)return;
     state.activeMovie=movie;
+    if(movie.unreadable){closePlayer();showToast('«'+movie.title+'» todavía está incompleta: espera a que termine de copiarse o descargarse.');return}
   }
   const saved=fromStart?null:movie.progress;
   state.resumeFrom=saved?.seconds&&saved.seconds<(movie.duration||saved.duration||Infinity)*.95?saved.seconds:0;
@@ -379,6 +381,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')seekBy(SKIP_SECONDS);
 });
 window.myMovies.onLibraryUpdated(setData);
-window.myMovies.onOpenExternal(movie=>playMovie(movie));
+state.folderMates=[];
+window.myMovies.onOpenExternal((movie,mates)=>{state.folderMates=mates||[];playMovie(movie)});
+// Embedded subtitles are extracted while the movie already plays: add them when they arrive.
+window.myMovies.onSubtitles(movie=>{if(state.activeMovie?.id!==movie.id||state.activeMovie.playableSubtitles?.length)return;state.activeMovie.playableSubtitles=movie.playableSubtitles;if(movie.playableSubtitles?.length)prepareSubtitles(state.activeMovie)});
 window.myMovies.onScanProgress(p=>{const status=$('scanStatus');state.scanning=!p.complete;status.classList.remove('hidden');status.style.setProperty('--fill',(p.complete?100:p.total?p.done/p.total*100:4)+'%');$('rescanButton').classList.toggle('spinning',!p.complete);status.textContent=p.complete?'Biblioteca actualizada':!p.total?'Buscando videos…':(p.cached?'Comprobando ':'Analizando ')+p.done+' / '+p.total+(p.title?' · '+p.title:'');if(p.complete){setTimeout(()=>status.classList.add('hidden'),1800)}});
 window.myMovies.getState().then(setData);

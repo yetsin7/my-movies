@@ -94,8 +94,9 @@ class Library {
    * @param {string} options.ffprobePath Path to ffprobe binary.
    * @param {Function} [options.onProgress] Scan progress callback.
    * @param {Function} [options.onUpdate] Called whenever the movie list changes during a scan.
+   * @param {Function} [options.onSubtitles] Called with a movie when its subtitles become available.
    */
-  constructor({ configPath, cacheDir, ffmpegPath, ffprobePath, onProgress, onUpdate } = {}) {
+  constructor({ configPath, cacheDir, ffmpegPath, ffprobePath, onProgress, onUpdate, onSubtitles } = {}) {
     this.store = new JsonStore(configPath);
     this.offlineFolders = [];
     this.cacheDir = cacheDir;
@@ -105,6 +106,8 @@ class Library {
     this.onUpdate = onUpdate || (() => {});
     this.scanPromise = null;
     this.rescanQueued = false;
+    this.onSubtitles = onSubtitles || (() => {});
+    this.subtitleJobs = new Map();
     this.external = new Map();
     this.state = {
       folders: [],
@@ -197,6 +200,11 @@ class Library {
     movie.favorite = Boolean(this.state.favorites[movie.id]);
     movie.progress = this.state.progress[movie.id] || null;
     const index = this.state.movies.findIndex((m) => m.id === movie.id);
+    // Subtitles prepared for playback while the frames were being generated.
+    const stored = this.state.movies[index];
+    if (!movie.playableSubtitles && stored?.playableSubtitles) {
+      Object.assign(movie, { playableSubtitles: stored.playableSubtitles, subtitleKey: stored.subtitleKey });
+    }
     if (index >= 0) this.state.movies[index] = movie;
     else this.state.movies.push(movie);
     this.state.movies.sort((a, b) => b.modifiedAt - a.modifiedAt);
@@ -228,7 +236,7 @@ class Library {
       favorite: Boolean(this.state.favorites[id]),
       progress: this.state.progress[id] || null,
       frames: [],
-      playableSubtitles: []
+      pending: false
     };
   }
 
@@ -269,13 +277,54 @@ class Library {
       movie.framesVersion = FRAME_VERSION;
       cached = false;
     }
-    const subtitles = await subtitleKey(filePath);
-    if (!movie.playableSubtitles || movie.subtitleKey !== subtitles) {
-      movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
-      movie.subtitleKey = subtitles;
-      cached = false;
-    }
     return { movie, cached };
+  }
+
+  /** What the file name alone tells: enough to list, order and play a video before analysing it. */
+  outline(filePath, modifiedAt = 0) {
+    const id = hash(filePath.toLowerCase());
+    const title = resolveTitle(null, filePath);
+    return {
+      id,
+      path: filePath,
+      title,
+      filename: path.basename(filePath),
+      folder: path.dirname(filePath),
+      extension: path.extname(filePath).toLowerCase(),
+      modifiedAt,
+      duration: 0,
+      streams: { video: [], audio: [], subtitles: [] },
+      year: detectYear(title, path.basename(filePath)),
+      favorite: Boolean(this.state.favorites[id]),
+      progress: this.state.progress[id] || null,
+      frames: [],
+      pending: true
+    };
+  }
+
+  /**
+   * Prepares the subtitles of a movie when they are missing or their files changed. Embedded ones
+   * require reading the whole video, so callers never make playback wait for this.
+   * @returns {Promise<boolean>} True when the movie got new subtitles.
+   */
+  updateSubtitles(id) {
+    const running = this.subtitleJobs.get(id);
+    if (running) return running;
+    const job = (async () => {
+      const source = this.find(id);
+      if (!source?.streams?.video?.length || source.unreadable) return false;
+      const key = await subtitleKey(source.path);
+      if (source.playableSubtitles && source.subtitleKey === key) return false;
+      const playableSubtitles = await prepareSubtitles(source, this.cacheDir, this.ffmpegPath);
+      // The entry may have been replaced or analysed again meanwhile.
+      const movie = this.find(id);
+      if (!movie) return false;
+      Object.assign(movie, { playableSubtitles, subtitleKey: key });
+      this.onSubtitles(movie);
+      return true;
+    })().finally(() => this.subtitleJobs.delete(id));
+    this.subtitleJobs.set(id, job);
+    return job;
   }
 
   /**
@@ -293,11 +342,20 @@ class Library {
     }
     this.offlineFolders = offline;
     const unique = [...new Map(all.map((filePath) => [filePath.toLowerCase(), filePath])).values()];
+    // In viewing order, so the first films of a saga are also the first ones ready.
+    unique.sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' }));
     const previous = new Map(this.state.movies.map((movie) => [movie.path.toLowerCase(), movie]));
     const found = new Set(unique.map((filePath) => filePath.toLowerCase()));
     // Drop entries whose file is gone. A disconnected drive is not a deletion: its movies stay.
     this.state.movies = this.state.movies.filter((movie) =>
       found.has(movie.path.toLowerCase()) || isInsideAny(movie.path, offline));
+    // Everything shows up at once and can already be played; the analysis fills in the rest.
+    for (const filePath of unique) {
+      if (previous.has(filePath.toLowerCase())) continue;
+      const stat = await fsp.stat(filePath).catch(() => null);
+      if (stat?.size) this.state.movies.push(this.outline(filePath, stat.mtimeMs));
+    }
+    this.state.movies.sort((a, b) => b.modifiedAt - a.modifiedAt);
     let done = 0;
     let analysed = 0;
     this.onProgress({ done, total: unique.length });
@@ -310,7 +368,10 @@ class Library {
         return null;
       });
       done += 1;
-      if (!result) continue;
+      if (!result) {
+        this.state.movies = this.state.movies.filter((movie) => !movie.pending || movie.path !== filePath);
+        continue;
+      }
       this.onProgress({ done, total: unique.length, title: result.movie.title, cached: result.cached });
       if (result.cached) continue;
       this.upsertMovie(result.movie);
@@ -318,8 +379,15 @@ class Library {
       analysed += 1;
       if (analysed % 10 === 0) await this.save();
     }
-
     await this.save();
+
+    // Last, because it reads each video from end to end.
+    for (const { id } of [...this.state.movies]) {
+      if (await this.updateSubtitles(id).catch(() => false)) {
+        this.onUpdate();
+        await this.save();
+      }
+    }
     return this.state;
   }
 
@@ -357,12 +425,12 @@ class Library {
     const id = hash(resolved.toLowerCase());
     const known = this.state.movies.find((movie) => movie.id === id);
     if (known?.streams?.video?.length) return known;
+    const opened = this.external.get(id);
+    if (opened?.streams?.video?.length) return opened;
 
     const movie = await this.describe(resolved, stat, id);
-    if (known && !movie.streams.video.length) return known;
+    if (known && !movie.streams.video.length) return Object.assign(known, { unreadable: movie.unreadable, pending: false });
     await this.refreshCache(id, stat);
-    movie.subtitleKey = await subtitleKey(resolved);
-    movie.playableSubtitles = await prepareSubtitles(movie, this.cacheDir, this.ffmpegPath);
     const libraryEntry = this.state.movies.find((entry) => entry.id === id);
     if (libraryEntry) {
       if (libraryEntry.streams?.video?.length) return libraryEntry;
@@ -374,6 +442,22 @@ class Library {
     }
     this.external.set(id, movie);
     return movie;
+  }
+
+  /**
+   * Videos sharing the folder of one opened from outside the library, itself included, so that
+   * "next" and "previous" also work for it.
+   * @param {object} movie Movie returned by openExternal.
+   * @returns {Promise<object[]>} Library entries or outlines.
+   */
+  async folderMates(movie) {
+    const names = await fsp.readdir(movie.folder).catch(() => []);
+    return names.filter((name) => !name.startsWith('.') && VIDEO_EXTENSIONS.has(path.extname(name).toLowerCase())).map((name) => {
+      const filePath = path.join(movie.folder, name);
+      const id = hash(filePath.toLowerCase());
+      if (!this.find(id)) this.external.set(id, this.outline(filePath));
+      return this.find(id);
+    });
   }
 
   /**

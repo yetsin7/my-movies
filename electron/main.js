@@ -78,7 +78,13 @@ app.on('open-file', (event, filePath) => {
 async function sendExternalMovie(filePath) {
   try {
     const movie = await library.openExternal(filePath);
-    if (movie) mainWindow?.webContents.send('player:open-external', publicMovie(movie));
+    if (!movie) return;
+    // Its folder becomes its collection: the library may not have it, or may still be scanning.
+    const mates = await library.folderMates(movie);
+    const { collections } = buildCatalog(mates, [movie.folder], library.state.order);
+    const ordered = (collections[0]?.ids || []).map((id) => publicMovie(library.find(id)));
+    mainWindow?.webContents.send('player:open-external', publicMovie(movie), ordered);
+    library.updateSubtitles(movie.id).catch((error) => console.warn('Could not prepare subtitles:', error.message));
   } catch (error) {
     console.error('Could not open external video:', error);
   }
@@ -167,7 +173,7 @@ let highlightQueue = Promise.resolve();
 
 async function highlightFor(id) {
   const movie = library.find(id);
-  if (!movie) return null;
+  if (!movie || movie.pending) return null;
   const saved = library.state.highlights?.[id];
   if (Number.isFinite(saved)) return saved;
   const task = highlightQueue.then(async () => {
@@ -327,7 +333,8 @@ app.whenReady().then(async () => {
     ffmpegPath,
     ffprobePath: getFfprobePath(),
     onProgress: onScanProgress,
-    onUpdate: scheduleLibraryUpdate
+    onUpdate: scheduleLibraryUpdate,
+    onSubtitles: (movie) => mainWindow?.webContents.send('player:subtitles', publicMovie(movie))
   });
 
   await library.load();
@@ -422,7 +429,11 @@ ipcMain.handle('library:set-order', async (_event, name, ids) => {
   return publicState();
 });
 
-ipcMain.handle('movie:info', async (_event, id) => publicMovie(await library.findForPlayback(id)));
+ipcMain.handle('movie:info', async (_event, id) => {
+  const movie = await library.findForPlayback(id);
+  if (movie) library.updateSubtitles(id).catch((error) => console.warn('Could not prepare subtitles:', error.message));
+  return publicMovie(movie);
+});
 
 ipcMain.handle('movie:audio-stream-url', (_event, id, trackIndex, startSeconds) => {
   const movie = typeof id === 'string' && /^[a-f0-9]{40}$/.test(id) ? library.find(id) : null;

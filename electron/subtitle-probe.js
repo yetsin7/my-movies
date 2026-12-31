@@ -142,29 +142,29 @@ async function extractEmbeddedSubtitles(movie, cacheDir, ffmpegPath) {
   if (!textStreams.length) return [];
   const movieDir = path.join(cacheDir, movie.id);
   await fsp.mkdir(movieDir, { recursive: true });
-  const results = [];
-  for (let i = 0; i < textStreams.length; i++) {
-    const stream = textStreams[i];
-    const output = path.join(movieDir, 'embedded-sub-' + i + '.vtt');
+  const outputs = textStreams.map((stream, i) => ({ stream, output: path.join(movieDir, 'embedded-sub-' + i + '.vtt') }));
+  const exists = (file) => fsp.access(file).then(() => true, () => false);
+  const extract = async (items) => {
+    // Written aside first: a conversion cut short must not pass for a complete one next time.
+    const args = items.flatMap(({ stream, output }) => ['-map', '0:' + stream.index, '-f', 'webvtt', output + '.tmp']);
     try {
-      await fsp.access(output);
+      await run(ffmpegPath, ['-y', '-i', movie.path, ...args]);
+      for (const { output } of items) await fsp.rename(output + '.tmp', output);
+      return true;
     } catch {
-      // Written aside first: a conversion cut short must not pass for a complete one next time.
-      const temporary = output + '.tmp';
-      try {
-        await run(ffmpegPath, [
-          '-y',
-          '-i', movie.path,
-          '-map', '0:' + stream.index,
-          '-f', 'webvtt',
-          temporary
-        ]);
-        await fsp.rename(temporary, output);
-      } catch {
-        await fsp.unlink(temporary).catch(() => {});
-        continue;
-      }
+      for (const { output } of items) await fsp.unlink(output + '.tmp').catch(() => {});
+      return false;
     }
+  };
+  const missing = [];
+  for (const item of outputs) if (!await exists(item.output)) missing.push(item);
+  // One read of the video serves every track; only if a track is damaged are they tried one by one.
+  if (missing.length && !await extract(missing) && missing.length > 1) {
+    for (const item of missing) await extract([item]);
+  }
+  const results = [];
+  for (const { stream, output } of outputs) {
+    if (!await exists(output)) continue;
     results.push({
       path: output,
       label: stream.title || (stream.language.toUpperCase() + ' · embedded'),

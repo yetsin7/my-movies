@@ -27,9 +27,14 @@ contextBridge.exposeInMainWorld('myMovies', {
     return () => ipcRenderer.removeListener('library:updated', handler);
   },
   onOpenExternal: (callback) => {
-    const handler = (_event, movie) => callback(movie);
+    const handler = (_event, movie, mates) => callback(movie, mates);
     ipcRenderer.on('player:open-external', handler);
     return () => ipcRenderer.removeListener('player:open-external', handler);
+  },
+  onSubtitles: (callback) => {
+    const handler = (_event, movie) => callback(movie);
+    ipcRenderer.on('player:subtitles', handler);
+    return () => ipcRenderer.removeListener('player:subtitles', handler);
   },
   onScanProgress: (callback) => {
     const handler = (_event, payload) => callback(payload);
