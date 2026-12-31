@@ -59,7 +59,7 @@
 
   // ---- Subtitle look and timing ----------------------------------------------------------
 
-  const panel = $('subtitlePanel');
+  const panel = $('tracksPanel');
   const size = $('subtitleSize'), delay = $('subtitleDelay'), box = $('subtitleBox');
   const defaults = { size: 100, box: false };
   let style = read(STYLE_KEY, defaults);
@@ -111,12 +111,41 @@
       ? (movie.playableSubtitles || []).findIndex((item) => language(item.language) === languages.subtitle) : -1;
     if (index >= 0) selectSubtitle(String(index));
     applyDelay();
+    if (isOpen()) fillLists();
   }
 
   const isOpen = () => !panel.classList.contains('hidden');
   const close = () => panel.classList.add('hidden');
-  $('subtitleStyleButton').addEventListener('click', () => {
+  /** Netflix-style list: every track in view, the active one ticked. */
+  function fillList(list, items, selected, onPick) {
+    list.replaceChildren(...items.map(([value, title, detail]) => {
+      const button = document.createElement('button');
+      button.className = 'track-option' + (value === selected ? ' active' : '');
+      button.innerHTML = Icons.svg('check') + '<span></span><small></small>';
+      button.querySelector('span').textContent = title;
+      button.querySelector('small').textContent = detail || '';
+      button.addEventListener('click', () => { onPick(value); fillLists(); });
+      return button;
+    }));
+  }
+
+  function fillLists() {
+    const movie = state.activeMovie;
+    const audio = (movie?.streams?.audio || []).map((track, index) => [String(index), humanLanguage(track.language),
+      [track.title, track.codec?.toUpperCase(), track.layout].filter(Boolean).join(' · ')]);
+    const subtitles = (movie?.playableSubtitles || []).map((item, index) => [String(index), humanLanguage(item.language), item.label]);
+    fillList($('audioList'), audio.length ? audio : [['', 'Sin audio']], audio.length ? String(state.selectedAudioTrack) : '', (value) => {
+      if (value === '' || value === String(state.selectedAudioTrack)) return;
+      audioSelect.value = value;
+      audioSelect.dispatchEvent(new Event('change'));
+    });
+    fillList($('subtitleList'), [['', subtitles.length ? 'Desactivados' : 'No disponibles'], ...subtitles], subtitleSelect.value, selectSubtitle);
+    $('subtitlePanel').classList.toggle('hidden', !subtitles.length);
+  }
+
+  $('subtitleButton').addEventListener('click', () => {
     window.PlayerAdjust.close();
+    fillLists();
     panel.classList.toggle('hidden');
   });
   $('sizeButton').addEventListener('click', close);
@@ -129,6 +158,13 @@
     setDelay(0);
   });
   applyStyle();
+
+  // Sliders paint their filled part from --fill.
+  const paint = (slider) => slider.style.setProperty('--fill', (slider.value - slider.min) / (slider.max - slider.min) * 100 + '%');
+  const paintAll = () => document.querySelectorAll('.size-panel input[type=range]').forEach(paint);
+  playerOverlay.addEventListener('input', paintAll);
+  playerOverlay.addEventListener('click', () => requestAnimationFrame(paintAll));
+  paintAll();
 
   // ---- Frame preview on the seek bar ----------------------------------------------------------
 

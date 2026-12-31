@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Library } = require('../electron/library');
 const { JsonStore } = require('../electron/storage');
-const { cleanTitle } = require('../electron/media-probe');
+const { cleanTitle, isTruncated } = require('../electron/media-probe');
 const { decodeSubtitle, adjacentSubtitles } = require('../electron/subtitle-probe');
 const { buildCatalog } = require('../electron/catalog');
 const { isEpisode, seriesKey } = require('../electron/episodes');
@@ -89,6 +89,18 @@ test('movies on two drives stay in their own collection', { skip: process.platfo
   const folders = ['C:\\Users\\me\\Videos\\Marvel', 'D:\\Cine'];
   const movies = [{ id: 'a', path: 'D:\\Cine\\Cars.mp4' }];
   assert.equal(buildCatalog(movies, folders).info.get('a').collection, 'Cine');
+});
+
+test('the first film of a saga goes before its numbered sequels', () => {
+  const root = path.resolve('media');
+  const movies = ['Cars 2.mp4', 'Cars 3.mp4', 'Cars.mp4'].map((name) => ({ id: name, path: path.join(root, name) }));
+  assert.deepEqual(buildCatalog(movies, [root]).collections[0].ids, ['Cars.mp4', 'Cars 2.mp4', 'Cars 3.mp4']);
+});
+
+test('a half-downloaded MP4 is told apart from a complete one', () => {
+  const file = (size) => ({ format: { format_name: 'mov,mp4,m4a', duration: '100', size: String(size) }, streams: [{ bit_rate: '800000' }] });
+  assert.equal(isTruncated(file(10000000)), false);
+  assert.equal(isTruncated(file(3000000)), true);
 });
 
 test('episodes are recognised and grouped by series', () => {

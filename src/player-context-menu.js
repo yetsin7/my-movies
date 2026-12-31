@@ -62,7 +62,7 @@
 
     const iconSpan = document.createElement('span');
     iconSpan.className = 'context-menu-icon';
-    iconSpan.textContent = options.icon || '';
+    if (options.icon) iconSpan.innerHTML = window.Icons.svg(options.icon);
     item.appendChild(iconSpan);
 
     const labelSpan = document.createElement('span');
@@ -73,7 +73,7 @@
     if (options.checked) {
       const checkSpan = document.createElement('span');
       checkSpan.className = 'context-menu-check';
-      checkSpan.textContent = '✓';
+      checkSpan.innerHTML = window.Icons.svg('check');
       item.appendChild(checkSpan);
     } else if (options.hasCheckPlaceholder) {
       const placeholder = document.createElement('span');
@@ -91,7 +91,7 @@
     if (options.submenu) {
       const arrowSpan = document.createElement('span');
       arrowSpan.className = 'context-menu-arrow';
-      arrowSpan.textContent = '▶';
+      arrowSpan.innerHTML = window.Icons.svg('right');
       item.appendChild(arrowSpan);
 
       const submenuList = document.createElement('ul');
@@ -213,7 +213,7 @@
 
     const isPaused = cfg.videoPlayer ? cfg.videoPlayer.paused : true;
     listEl.appendChild(createMenuItem({
-      icon: isPaused ? '▶' : '❚❚',
+      icon: isPaused ? 'play' : 'pause',
       label: isPaused ? loc('play') : loc('pause'),
       shortcut: loc('spaceShortcut'),
       onClick: cfg.onTogglePlay
@@ -222,13 +222,13 @@
     listEl.appendChild(createMenuItem({ separator: true }));
 
     listEl.appendChild(createMenuItem({
-      icon: '🔊',
+      icon: 'volume',
       label: loc('audioTracks'),
       submenu: buildAudioSubmenu(cfg.movie, cfg.videoPlayer, cfg.isExternalAudio, cfg.selectedAudioTrack, cfg.onSelectAudio)
     }));
 
     listEl.appendChild(createMenuItem({
-      icon: '💬',
+      icon: 'subtitles',
       label: loc('subtitles'),
       submenu: buildSubtitleSubmenu(cfg.movie, cfg.videoPlayer, cfg.onSelectSubtitle)
     }));
@@ -236,27 +236,27 @@
     listEl.appendChild(createMenuItem({ separator: true }));
 
     listEl.appendChild(createMenuItem({
-      icon: '⚡',
+      icon: 'speed',
       label: loc('playbackSpeed'),
       submenu: buildSpeedSubmenu(cfg.videoPlayer, cfg.onSetPlaybackRate)
     }));
 
     listEl.appendChild(createMenuItem({
-      icon: '📐',
+      icon: 'aspect',
       label: loc('aspectRatio'),
       submenu: buildAspectSubmenu(cfg.videoPlayer, cfg.onSetAspectRatio)
     }));
 
     listEl.appendChild(createMenuItem({ separator: true }));
 
-    listEl.appendChild(createMenuItem({ icon: '↶', label: loc('rewind15'), shortcut: '←', onClick: () => cfg.onSeekBy && cfg.onSeekBy(-15) }));
-    listEl.appendChild(createMenuItem({ icon: '↷', label: loc('forward15'), shortcut: '→', onClick: () => cfg.onSeekBy && cfg.onSeekBy(15) }));
+    listEl.appendChild(createMenuItem({ icon: 'back', label: loc('rewind15'), shortcut: '←', onClick: () => cfg.onSeekBy && cfg.onSeekBy(-15) }));
+    listEl.appendChild(createMenuItem({ icon: 'forward', label: loc('forward15'), shortcut: '→', onClick: () => cfg.onSeekBy && cfg.onSeekBy(15) }));
 
     listEl.appendChild(createMenuItem({ separator: true }));
 
     const isFullscreen = Boolean(document.fullscreenElement);
     listEl.appendChild(createMenuItem({
-      icon: '⛶',
+      icon: isFullscreen ? 'exitFullscreen' : 'fullscreen',
       label: isFullscreen ? loc('exitFullscreen') : loc('fullscreen'),
       shortcut: `${loc('fShortcut')} / ${loc('doubleClickShortcut')}`,
       onClick: cfg.onToggleFullscreen
@@ -264,7 +264,7 @@
 
     if (document.pictureInPictureEnabled) {
       listEl.appendChild(createMenuItem({
-        icon: '🗗',
+        icon: 'floating',
         label: loc('pictureInPicture'),
         checked: Boolean(document.pictureInPictureElement),
         hasCheckPlaceholder: true,
@@ -274,7 +274,7 @@
 
     const isMuted = cfg.videoPlayer ? cfg.videoPlayer.muted : false;
     listEl.appendChild(createMenuItem({
-      icon: isMuted ? '🔊' : '🔇',
+      icon: isMuted ? 'volume' : 'muted',
       label: isMuted ? loc('unmute') : loc('mute'),
       onClick: cfg.onToggleMute
     }));
@@ -282,7 +282,7 @@
     listEl.appendChild(createMenuItem({ separator: true }));
 
     listEl.appendChild(createMenuItem({
-      icon: '✕',
+      icon: 'close',
       label: loc('exitPlayer'),
       shortcut: loc('escShortcut'),
       onClick: cfg.onClosePlayer

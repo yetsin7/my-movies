@@ -54,7 +54,7 @@
     videoPlayer.muted = state.externalAudio || state.muted;
     audioPlayer.muted = state.muted;
     updateMuteButton();
-    showHud(state.muted ? '🔇 Silencio' : '🔊 ' + Math.round(state.volume * 100) + '%');
+    showHud(state.muted ? 'Silencio' : 'Volumen ' + Math.round(state.volume * 100) + '%');
   }
 
   /** Shrinks only the picture; x/y (-100..100) slide it inside the free black margin. */
@@ -81,9 +81,10 @@
     videoPlayer.muted = state.externalAudio || state.muted;
     audioPlayer.muted = state.muted;
     volumeSlider.value = String(state.volume);
+    volumeSlider.style.setProperty('--fill', state.volume / MAX_VOLUME * 100 + '%');
     updateMuteButton();
     localStorage.setItem(VOLUME_KEY, String(state.volume));
-    if (announce) showHud((state.volume ? '🔊 ' : '🔇 ') + Math.round(state.volume * 100) + '%');
+    if (announce) showHud('Volumen ' + Math.round(state.volume * 100) + '%');
   }
 
   const isOpen = () => !panel.classList.contains('hidden');

@@ -17,17 +17,17 @@
       <button class="nav-link active" data-view="home">Inicio</button>
       <button class="nav-link" data-view="favorites">Mi lista</button>
       <button class="nav-link" data-view="recent">Recientes</button>
-      <button id="surpriseButton" class="nav-link nav-action" title="Reproducir algo que aún no has visto">🎲 Sorpréndeme</button>
+      <button id="surpriseButton" class="nav-link nav-action" title="Reproducir algo que aún no has visto" data-icon="dice"><span>Sorpréndeme</span></button>
     </nav>
     <div class="top-actions">
       <label class="search">
-        <span class="search-icon">⌕</span>
+        <span class="search-icon" data-icon="search"></span>
         <input id="searchInput" type="search" placeholder="Buscar en tu biblioteca" aria-label="Buscar" />
         <kbd>Ctrl K</kbd>
       </label>
-      <button id="rescanButton" class="icon-button" title="Volver a analizar" aria-label="Volver a analizar">↻</button>
-      <button id="helpButton" class="icon-button" title="Atajos de teclado (?)" aria-label="Atajos de teclado">?</button>
-      <button id="libraryButton" class="primary small">Carpetas</button>
+      <button id="rescanButton" class="icon-button" title="Volver a analizar" aria-label="Volver a analizar" data-icon="refresh"></button>
+      <button id="helpButton" class="icon-button" title="Atajos de teclado (?)" aria-label="Atajos de teclado" data-icon="help"></button>
+      <button id="libraryButton" class="primary small" data-icon="folder"><span>Carpetas</span></button>
     </div>
   </header>
 
@@ -54,13 +54,14 @@
         <div class="hero-noise"></div>
         <div class="hero-vignette"></div>
         <div class="hero-copy">
-          <div class="hero-kicker"><span class="pulse-dot"></span> SELECCIÓN DESTACADA</div>
+          <div class="hero-kicker"><span class="pulse-dot"></span> <span id="heroKicker">Selección destacada</span></div>
           <h1 id="heroTitle"></h1>
           <div id="heroBadges" class="hero-badges"></div>
           <p id="heroMeta" class="hero-meta"></p>
+          <div id="heroProgress" class="hero-progress hidden"><i><b></b></i><span></span></div>
           <div class="hero-actions">
-            <button id="heroPlay" class="play-button large">▶ <span>Reproducir</span></button>
-            <button id="heroInfo" class="secondary large">ⓘ <span>Más información</span></button>
+            <button id="heroPlay" class="play-button large" data-icon="play"><span>Reproducir</span></button>
+            <button id="heroInfo" class="secondary large" data-icon="info"><span>Más información</span></button>
           </div>
         </div>
       </section>
@@ -81,7 +82,7 @@
   </main>
 
   <dialog id="detailsDialog" class="details-dialog">
-    <button class="dialog-close" data-close-dialog aria-label="Cerrar">×</button>
+    <button class="dialog-close" data-close-dialog aria-label="Cerrar" data-icon="close"></button>
     <div id="detailsBackdrop" class="details-backdrop"></div>
     <div class="details-content">
       <div class="details-main">
@@ -90,10 +91,10 @@
         <div id="detailsBadges" class="hero-badges compact"></div>
         <p id="detailsMeta" class="muted"></p>
         <div class="details-actions">
-          <button id="detailsPlay" class="play-button" autofocus>▶ Reproducir</button>
-          <button id="detailsRestart" class="secondary hidden">↺ Desde el principio</button>
+          <button id="detailsPlay" class="play-button" autofocus data-icon="play"><span>Reproducir</span></button>
+          <button id="detailsRestart" class="secondary hidden" data-icon="restart"><span>Desde el principio</span></button>
           <button id="watchedButton" class="secondary"></button>
-          <button id="favoriteButton" class="round-button" title="Añadir a Mi lista">＋</button>
+          <button id="favoriteButton" class="round-button" title="Añadir a Mi lista" aria-label="Mi lista" data-icon="plus"></button>
         </div>
         <p id="detailsPath" class="path"></p>
       </div>
@@ -104,19 +105,19 @@
       </div>
       <button id="autoSceneButton" class="text-button">Usar escena de portada automática</button>
       <button id="forgetIntroButton" class="text-button">Borrar marca de intro</button>
-      <button id="revealButton" class="text-button">Abrir ubicación en el Explorador →</button>
+      <button id="revealButton" class="text-button">Abrir ubicación en el Explorador</button>
     </div>
   </dialog>
 
   <dialog id="foldersDialog" class="details-dialog folders-dialog">
-    <button class="dialog-close" data-close-folders aria-label="Cerrar">×</button>
+    <button class="dialog-close" data-close-folders aria-label="Cerrar" data-icon="close"></button>
     <div class="folders-content">
       <span class="section-kicker">TU BIBLIOTECA</span>
       <h2>Carpetas</h2>
       <p class="muted">Solo se analizan las carpetas de esta lista. Quitar una carpeta no borra tus archivos.</p>
       <ul id="folderList" class="folder-list"></ul>
       <div class="folders-actions">
-        <button id="addFolderButton" class="primary" autofocus>＋ Añadir carpeta</button>
+        <button id="addFolderButton" class="primary" autofocus data-icon="plus"><span>Añadir carpeta</span></button>
       </div>
     </div>
   </dialog>
@@ -126,31 +127,31 @@
     <video id="videoPlayer" playsinline></video>
     <div id="adjustHud" class="adjust-hud hidden" role="status"></div>
     <div id="playerFeedback" class="player-feedback hidden" aria-hidden="true">
-      <span id="feedbackIcon" class="feedback-icon">▶</span>
+      <span id="feedbackIcon" class="feedback-icon"></span>
     </div>
     <div id="playerShade" class="player-shade"></div>
     </div>
     <div id="playbackNotice" class="playback-notice hidden"></div>
     <div class="skip-intro">
       <button id="rejectIntro" class="secondary hidden" title="Olvidar este tramo">No es intro</button>
-      <button id="skipIntro" class="play-button hidden">Saltar intro ⏭</button>
+      <button id="skipIntro" class="play-button hidden" data-icon="next"><span>Saltar intro</span></button>
     </div>
     <div id="nextUp" class="next-up hidden" role="status">
       <span id="nextCount" class="player-overline"></span>
       <strong id="nextTitle"></strong>
-      <div><button id="nextPlay" class="play-button">▶ Ver ahora</button><button id="nextCancel" class="secondary">Cancelar</button></div>
+      <div><button id="nextPlay" class="play-button" data-icon="play"><span>Ver ahora</span></button><button id="nextCancel" class="secondary">Cancelar</button></div>
     </div>
     <div class="player-top">
-      <button id="playerClose" class="player-close" aria-label="Volver">←</button>
+      <button id="playerClose" class="player-close" aria-label="Volver" title="Volver (Esc)" data-icon="arrowLeft"></button>
       <div>
         <span class="player-overline">REPRODUCIENDO</span>
         <div class="player-title" id="playerTitle"></div>
       </div>
     </div>
     <div class="player-center">
-      <button data-seek="-15" aria-label="Retroceder 15 segundos" title="Retroceder 15 segundos">↶<span>15</span></button>
-      <button id="centerPlay" class="center-play" aria-label="Reproducir o pausar">▶</button>
-      <button data-seek="15" aria-label="Adelantar 15 segundos" title="Adelantar 15 segundos">↷<span>15</span></button>
+      <button data-seek="-15" aria-label="Retroceder 15 segundos" title="Retroceder 15 segundos" class="skip-button" data-icon="back"><b>15</b></button>
+      <button id="centerPlay" class="center-play" aria-label="Reproducir o pausar" data-icon="play"></button>
+      <button data-seek="15" aria-label="Adelantar 15 segundos" title="Adelantar 15 segundos" class="skip-button" data-icon="forward"><b>15</b></button>
     </div>
     <div class="player-controls">
       <div class="seek-wrap">
@@ -159,34 +160,37 @@
       </div>
       <div class="control-row">
         <div class="control-left">
-          <button id="prevMovie" aria-label="Película anterior">⏮</button>
-          <button id="playPause" aria-label="Reproducir o pausar">▶</button>
-          <button id="nextMovie" aria-label="Siguiente película">⏭</button>
-          <button id="backSkip" aria-label="Retroceder 15 segundos">↶ <span>15</span></button>
-          <button id="forwardSkip" aria-label="Adelantar 15 segundos"><span>15</span> ↷</button>
+          <button id="playPause" class="control-main" data-icon="play" aria-label="Reproducir o pausar" title="Reproducir o pausar (Espacio)"></button>
+          <button id="prevMovie" data-icon="previous" aria-label="Película anterior"></button>
+          <button id="nextMovie" data-icon="next" aria-label="Siguiente película"></button>
+          <button id="backSkip" class="skip-button" data-icon="back" aria-label="Retroceder 15 segundos" title="Retroceder 15 segundos (←)"><b>15</b></button>
+          <button id="forwardSkip" class="skip-button" data-icon="forward" aria-label="Adelantar 15 segundos" title="Adelantar 15 segundos (→)"><b>15</b></button>
           <div class="volume-control">
-            <button id="muteButton" aria-label="Silenciar">🔊</button>
+            <button id="muteButton" data-icon="volume" aria-label="Silenciar" title="Silenciar (M)"></button>
             <input id="volumeSlider" type="range" min="0" max="2" step="0.01" value="2" aria-label="Volumen" />
           </div>
           <span id="timeLabel">0:00 / 0:00</span>
           <span id="endsAt" class="ends-at"></span>
         </div>
         <div class="control-right">
-          <select id="audioSelect" class="track-select hidden" aria-label="Pista de audio"></select>
-          <button id="subtitleButton" class="control-pill">CC</button>
-          <select id="subtitleSelect" class="track-select"><option value="">Subtítulos</option></select>
-          <button id="subtitleStyleButton" class="control-pill" title="Tamaño y sincronía de los subtítulos">Aa</button>
-          <button id="sizeButton" class="control-pill" title="Tamaño de pantalla (+ / −)">TAMAÑO</button>
-          <button id="markIntro" class="control-pill" title="Marcar dónde empieza y termina la intro">INTRO</button>
-          <button id="setSceneButton" class="control-pill" title="Usar este momento como vista previa en la portada">PORTADA</button>
-          <button id="fullscreenButton" aria-label="Pantalla completa">⛶</button>
+          <button id="subtitleButton" data-icon="subtitles" aria-label="Audio y subtítulos" title="Audio y subtítulos"></button>
+          <button id="sizeButton" data-icon="size" aria-label="Tamaño de la imagen" title="Tamaño de la imagen (+ / −)"></button>
+          <button id="markIntro" data-icon="intro" aria-label="Marcar la intro" title="Marcar dónde empieza y termina la intro"></button>
+          <button id="setSceneButton" data-icon="cover" aria-label="Usar como portada" title="Usar este momento como vista previa en la portada"></button>
+          <button id="fullscreenButton" data-icon="fullscreen" aria-label="Pantalla completa" title="Pantalla completa (F)"></button>
         </div>
+        <select id="audioSelect" hidden aria-hidden="true"></select>
+        <select id="subtitleSelect" hidden aria-hidden="true"></select>
       </div>
-      <div id="subtitlePanel" class="size-panel hidden">
-        <label>Tamaño de letra <output id="subtitleSizeValue"></output><input id="subtitleSize" type="range" min="60" max="220" step="10" /></label>
-        <label>Sincronía <output id="subtitleDelayValue"></output><input id="subtitleDelay" type="range" min="-10" max="10" step="0.1" /></label>
-        <label class="check"><input id="subtitleBox" type="checkbox" /> Fondo oscuro detrás del texto</label>
-        <button id="subtitleReset">Restablecer</button>
+      <div id="tracksPanel" class="size-panel tracks-panel hidden">
+        <section><h3>Audio</h3><div id="audioList" class="track-list"></div></section>
+        <section><h3>Subtítulos</h3><div id="subtitleList" class="track-list"></div></section>
+        <section id="subtitlePanel" class="track-style"><h3>Estilo de subtítulos</h3>
+          <label>Tamaño <output id="subtitleSizeValue"></output><input id="subtitleSize" type="range" min="60" max="220" step="10" /></label>
+          <label>Sincronía <output id="subtitleDelayValue"></output><input id="subtitleDelay" type="range" min="-10" max="10" step="0.1" /></label>
+          <label class="check"><input id="subtitleBox" type="checkbox" /> Fondo oscuro</label>
+          <button id="subtitleReset">Restablecer</button>
+        </section>
       </div>
       <div id="sizePanel" class="size-panel hidden">
         <label>Tamaño <output id="sizeValue">100%</output><input id="sizeSlider" type="range" min="30" max="100" step="1" value="100" /></label>
@@ -198,7 +202,7 @@
   </section>
 
   <dialog id="helpDialog" class="details-dialog folders-dialog">
-    <button class="dialog-close" data-close-help aria-label="Cerrar">×</button>
+    <button class="dialog-close" data-close-help aria-label="Cerrar" data-icon="close"></button>
     <div class="folders-content">
       <span class="section-kicker">AYUDA</span>
       <h2>Atajos de teclado</h2>
@@ -220,6 +224,7 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <div id="dropHint" class="drop-hint hidden"><strong>Suelta aquí</strong><span>Una carpeta se añade a tu biblioteca · un video se reproduce</span></div>
 
+  <script src="./icons.js"></script>
   <script src="./i18n.js"></script>
   <script src="./player-context-menu.js"></script>
   <script src="./renderer.js"></script>

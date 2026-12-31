@@ -15,7 +15,7 @@
     const arrows = [-1, 1].map((side) => {
       const button = document.createElement('button');
       button.className = 'rail-arrow ' + (side < 0 ? 'left' : 'right');
-      button.textContent = side < 0 ? '‹' : '›';
+      Icons.set(button, side < 0 ? 'left' : 'right');
       button.tabIndex = -1;
       button.setAttribute('aria-label', side < 0 ? 'Ver anteriores' : 'Ver más');
       button.addEventListener('click', () => rail.scrollBy({ left: side * rail.clientWidth * 0.8, behavior: 'smooth' }));
@@ -86,11 +86,11 @@
 
   function showDetails(movie) {
     const started = movie.progress?.seconds > 5 && !isWatched(movie);
-    $('detailsPlay').textContent = started ? '▶ Continuar desde ' + formatTime(movie.progress.seconds) : '▶ Reproducir';
+    Icons.set($('detailsPlay'), 'play', started ? 'Continuar desde ' + formatTime(movie.progress.seconds) : 'Reproducir');
     $('detailsPlay').disabled = Boolean(movie.unreadable);
     restartButton.classList.toggle('hidden', !started);
     watchedButton.classList.toggle('hidden', Boolean(movie.unreadable));
-    watchedButton.textContent = isWatched(movie) ? 'Marcar como no vista' : '✓ Marcar como vista';
+    Icons.set(watchedButton, isWatched(movie) ? 'restart' : 'check', isWatched(movie) ? 'Marcar como no vista' : 'Marcar como vista');
   }
 
   restartButton.addEventListener('click', () => state.details && playMovie(state.details, { fromStart: true }));

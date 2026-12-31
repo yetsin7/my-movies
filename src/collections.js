@@ -19,6 +19,11 @@
     button.addEventListener('click', onClick);
     return button;
   };
+  const iconButton = (className, icon, onClick, text) => {
+    const button = actionButton(className, '', onClick);
+    Icons.set(button, icon, text);
+    return button;
+  };
   const finished = (movie) => Boolean(movie.progress?.duration) && movie.progress.seconds >= movie.progress.duration * 0.95;
   const label = (collection) => (collection.ordered ? 'Mundo ' : '') + collection.name;
 
@@ -63,6 +68,8 @@
           link.classList.toggle('active', link.dataset.view === state.currentView));
         render();
       });
+      const cover = collection.ids.map(byId).find((movie) => movie && img(movie, 1));
+      if (cover) button.style.setProperty('--cover', 'url("' + img(cover, 1) + '")');
       button.append(element('strong', '', label(collection)),
         element('span', '', collection.ids.length + (collection.ids.length === 1 ? ' título' : ' títulos')));
       menu.appendChild(button);
@@ -137,15 +144,15 @@
     const text = element('div', 'order-text');
     const series = movie.series ? movie.filename.replace(/\.[^.]+$/, '') : '';
     text.append(element('strong', '', series ? movie.series.replace(/^\s*\d+\s*[.\-_)]\s*/, '') + ' · ' + series : movie.title),
-      element('span', '', [movie.number && 'N.º ' + movie.number, movie.year, formatTime(movie.duration),
+      element('span', '', [movie.number && 'N.º ' + movie.number, movie.year, humanDuration(movie.duration),
         finished(movie) && 'Vista'].filter(Boolean).join('  •  ')));
-    const up = actionButton('order-button', '↑', () => move(collection, index, index - 1));
+    const up = iconButton('order-button', 'up', () => move(collection, index, index - 1));
     up.title = 'Subir';
     up.disabled = index === 0;
-    const down = actionButton('order-button', '↓', () => move(collection, index, index + 1));
+    const down = iconButton('order-button', 'down', () => move(collection, index, index + 1));
     down.title = 'Bajar';
     down.disabled = index === collection.ids.length - 1;
-    const play = actionButton('order-button play', '▶', () => playMovie(movie));
+    const play = iconButton('order-button play', 'play', () => playMovie(movie));
     play.title = 'Reproducir';
     item.append(position, image, text, up, down, play);
     return item;
@@ -174,7 +181,7 @@
     $('viewTitle').textContent = label(collection);
 
     const toolbar = element('div', 'order-toolbar');
-    if (next) toolbar.appendChild(actionButton('play-button', '▶ Continuar: ' + next.title, () => playMovie(next)));
+    if (next) toolbar.appendChild(iconButton('play-button', 'play', () => playMovie(next), (next.progress ? 'Continuar: ' : 'Empezar: ') + next.title));
     const reset = actionButton('secondary', 'Ordenar automáticamente', () => saveOrder(collection, []));
     reset.disabled = !collection.manual;
     toolbar.append(reset, element('span', 'muted', collection.manual
@@ -261,7 +268,7 @@
   $('autoSceneButton').addEventListener('click', async () => {
     if (!state.details) return;
     await window.myMovies.setHighlight(state.details.id, null);
-    $('autoSceneButton').textContent = '✓ Se usará la escena automática';
+    $('autoSceneButton').textContent = 'Se usará la escena automática';
     $('autoSceneButton').disabled = true;
     refreshPreview();
   });

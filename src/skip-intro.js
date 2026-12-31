@@ -23,6 +23,13 @@
     reject.classList.toggle('hidden', outside || intro.source !== 'learned');
   }
 
+  /** The button stays lit while it waits for the end of the intro. */
+  function setPending(start) {
+    pendingStart = start;
+    mark.classList.toggle('lit', start !== null);
+    mark.title = start === null ? 'Marcar dónde empieza y termina la intro' : 'Marcar aquí el final de la intro';
+  }
+
   async function save(movie, range) {
     const saved = await window.myMovies.setIntro(movie.id, range);
     if (state.activeMovie?.id === movie.id) {
@@ -69,8 +76,7 @@
     learn();
     skippedAt = 0;
     intro = null;
-    pendingStart = null;
-    mark.textContent = 'INTRO';
+    setPending(null);
     update();
   }
 
@@ -90,20 +96,17 @@
     if (!movie) return;
     const now = Math.floor(videoPlayer.currentTime);
     if (pendingStart === null) {
-      pendingStart = now;
-      mark.textContent = 'FIN INTRO';
-      showPlaybackNotice('Inicio de la intro en ' + formatTime(now) + '. Ve al final y pulsa FIN INTRO.');
+      setPending(now);
+      showPlaybackNotice('Inicio de la intro en ' + formatTime(now) + '. Ve al final y pulsa otra vez el botón.');
       return;
     }
     if (now <= pendingStart) {
-      pendingStart = null;
-      mark.textContent = 'INTRO';
+      setPending(null);
       showPlaybackNotice('Marca cancelada: el final debe ir después del inicio.');
       return;
     }
     const range = { start: pendingStart, end: now, source: 'mark' };
-    pendingStart = null;
-    mark.textContent = 'INTRO';
+    setPending(null);
     clearTimeout(burst?.timer);
     burst = null;
     await save(movie, range);
@@ -125,7 +128,7 @@
   forget.addEventListener('click', async () => {
     if (!state.details) return;
     await window.myMovies.setIntro(state.details.id, null);
-    forget.textContent = '✓ Marca de intro borrada';
+    forget.textContent = 'Marca de intro borrada';
     forget.disabled = true;
   });
 

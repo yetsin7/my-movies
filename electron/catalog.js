@@ -51,7 +51,8 @@ function locate(movie, folders) {
     folder: nested ? path.join(root, dirs[0]) : root,
     series,
     number: leadingNumber(series || path.basename(movie.path)),
-    sortName: path.relative(root, movie.path).slice(nested ? dirs[0].length + 1 : 0)
+    // Without the extension: otherwise "Cars.mp4" sorts after "Cars 2.mp4".
+    sortName: path.relative(root, movie.path).replace(/\.[^.\\/]+$/, '').slice(nested ? dirs[0].length + 1 : 0)
   };
 }
 

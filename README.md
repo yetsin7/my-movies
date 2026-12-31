@@ -31,15 +31,15 @@ Aplicación de escritorio local construida con Electron para organizar y reprodu
 - Mi lista / favoritos.
 - Recientes, alta definición, HDR, películas largas y continuar viendo.
 - Progreso persistente y reanudación automática.
-- Ajuste de tamaño y posición de la imagen para proyector (solo cambia la película, los controles quedan fijos y el fondo en negro puro; botón TAMAÑO, teclas `+` `−` `0` o pellizco en el touchpad); se recuerda entre sesiones.
+- Ajuste de tamaño y posición de la imagen para proyector (solo cambia la película, los controles quedan fijos y el fondo en negro puro; botón de tamaño, teclas `+` `−` `0` o pellizco en el touchpad); se recuerda entre sesiones.
 - Volumen con la rueda del mouse, dos dedos en el touchpad, arrastre en pantalla táctil o flechas `↑` `↓`, hasta 200% (el doble, con limitador para no distorsionar).
 - Un clic o toque en la imagen solo muestra u oculta los controles; pausar y reanudar se hace con el botón central (o la barra espaciadora).
 - Colecciones por carpeta (Marvel, Tolkien…) en orden numérico, completado con el TXT de orden; se puede reordenar a mano o restaurar el orden automático.
 - Anterior/siguiente y reproducción automática de la siguiente película o episodio.
 - «Continuar viendo» y vista previa en la portada del momento de mayor intensidad de audio.
 - Lista de los títulos del TXT que faltan en cada colección.
-- Botón PORTADA en el reproductor para elegir la escena de la vista previa.
-- «Saltar intro»: usa las marcas del botón INTRO o los capítulos, y aprende de los adelantos repetidos en los primeros minutos. Nunca salta solo.
+- Botón de portada en el reproductor para elegir la escena de la vista previa.
+- «Saltar intro»: usa las marcas del botón de intro o los capítulos, y aprende de los adelantos repetidos en los primeros minutos. Nunca salta solo.
 - Inicio con lo último visto, anterior/siguiente y sugerencias de tus colecciones.
 - Reproductor integrado con play/pause, ±15 s, seek, mute y fullscreen.
 - Conversión automática de subtítulos externos SRT/ASS/SSA a WebVTT.
@@ -153,6 +153,7 @@ La biblioteca permanece local. Netplix no sube archivos, títulos, rutas, histor
 - `src/index.html`: estructura de la experiencia.
 - `src/styles.css`: sistema visual premium.
 - `src/renderer.js`: biblioteca, navegación, player, subtítulos, audio y estados interactivos.
+- `src/icons.js`: familia única de iconos.
 - `src/browse.js`, `src/collections.js`: navegación, colecciones y detalles.
 - `src/player-plus.js`, `src/player-adjust.js`, `src/skip-intro.js`: extras del reproductor.
 - `test/`: pruebas automáticas (`pnpm test`); `pnpm run check` revisa la sintaxis.

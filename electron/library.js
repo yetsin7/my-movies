@@ -223,7 +223,7 @@ class Library {
       streams: info.streams,
       hdr: info.hdr,
       // A file still being copied or downloaded has no readable video yet.
-      unreadable: !info.streams.video.length && !info.toolMissing,
+      unreadable: (!info.streams.video.length && !info.toolMissing) || Boolean(info.truncated),
       year: detectYear(title, path.basename(filePath)),
       favorite: Boolean(this.state.favorites[id]),
       progress: this.state.progress[id] || null,

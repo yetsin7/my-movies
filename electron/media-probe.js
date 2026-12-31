@@ -179,6 +179,19 @@ function detectYear(title, filename) {
 }
 
 /**
+ * Tells a half-copied file whose header is already readable: the header announces how much data
+ * the streams hold, and the file is clearly smaller.
+ * @param {object} data Raw ffprobe output.
+ * @returns {boolean} True when a good part of the file is missing.
+ */
+function isTruncated(data) {
+  const bitrate = (data.streams || []).reduce((sum, stream) => sum + (Number(stream.bit_rate) || 0), 0);
+  const expected = bitrate * Number(data.format?.duration || 0) / 8;
+  // Only MP4/MOV store the exact figure; other formats give an estimate.
+  return /mp4|mov/.test(data.format?.format_name || '') && expected > 0 && Number(data.format.size) < expected * 0.85;
+}
+
+/**
  * Probes media file metadata using ffprobe.
  * @param {string} filePath Path to media file.
  * @param {string} ffprobePath Path to ffprobe binary.
@@ -202,6 +215,7 @@ async function probe(filePath, ffprobePath) {
       format: data.format?.format_long_name || data.format?.format_name || '',
       tags: data.format?.tags || {},
       streams,
+      truncated: isTruncated(data),
       hdr: detectHdr(streams.video[0])
     };
   } catch (error) {
@@ -306,6 +320,7 @@ module.exports = {
   resolveTitle,
   detectYear,
   detectHdr,
+  isTruncated,
   probe,
   needsAudioTranscode,
   defaultAudioTrack,
