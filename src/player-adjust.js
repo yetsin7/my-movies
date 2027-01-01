@@ -6,7 +6,6 @@
   'use strict';
 
   const VIEW_KEY = 'playerView';
-  const VOLUME_KEY = 'playerVolumeBoost';
   const MAX_VOLUME = 2;
   const MIN_SIZE = 30;
   const VOLUME_STEP = 0.05;
@@ -83,7 +82,6 @@
     volumeSlider.value = String(state.volume);
     volumeSlider.style.setProperty('--fill', state.volume / MAX_VOLUME * 100 + '%');
     updateMuteButton();
-    localStorage.setItem(VOLUME_KEY, String(state.volume));
     if (announce) showHud('Volumen ' + Math.round(state.volume * 100) + '%');
   }
 
@@ -91,8 +89,8 @@
   function close() { panel.classList.add('hidden'); }
   function toggle() { panel.classList.toggle('hidden'); }
 
-  const storedVolume = Number.parseFloat(localStorage.getItem(VOLUME_KEY));
-  setVolume(Number.isFinite(storedVolume) ? storedVolume : MAX_VOLUME, false);
+  // Every start is at 100%: a volume turned down for one movie must not leave the next one silent.
+  setVolume(1, false);
   try { setView({ ...defaults, ...JSON.parse(localStorage.getItem(VIEW_KEY)) }, false); }
   catch { setView(defaults, false); }
 

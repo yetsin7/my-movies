@@ -43,8 +43,31 @@
 
   const selected = () => (devices.some((device) => device.deviceId === chosen) ? chosen : '');
 
+  /**
+   * Three rising notes on the chosen output. They go straight to the device, past the player
+   * volume and mute, so silence here means the problem is in the TV or projector itself.
+   */
+  async function test() {
+    await queue;
+    await context.resume();
+    const start = context.currentTime + 0.05;
+    [523, 659, 784].forEach((frequency, index) => {
+      const note = context.createOscillator(), gain = context.createGain();
+      const at = start + index * 0.35;
+      note.frequency.value = frequency;
+      // Fading in and out avoids a click at both ends of the note.
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.3, at + 0.02);
+      gain.gain.linearRampToValueAtTime(0, at + 0.32);
+      note.connect(gain).connect(context.destination);
+      note.start(at);
+      note.stop(at + 0.33);
+    });
+  }
+
   navigator.mediaDevices.addEventListener('devicechange', apply);
+  document.getElementById('testOutput').addEventListener('click', test);
   apply();
 
-  window.AudioOutput = { apply, choose, list, selected };
+  window.AudioOutput = { apply, choose, list, selected, test };
 })();
