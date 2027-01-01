@@ -141,12 +141,16 @@
     });
     fillList($('subtitleList'), [['', subtitles.length ? 'Desactivados' : 'No disponibles'], ...subtitles], subtitleSelect.value, selectSubtitle);
     $('subtitlePanel').classList.toggle('hidden', !subtitles.length);
+    fillList($('outputList'), window.AudioOutput.list(), window.AudioOutput.selected(),
+      (id) => window.AudioOutput.choose(id).then(fillLists));
   }
 
   $('subtitleButton').addEventListener('click', () => {
     window.PlayerAdjust.close();
     fillLists();
     panel.classList.toggle('hidden');
+    // The device list is read again each time, so a TV plugged in a moment ago shows up.
+    if (isOpen()) window.AudioOutput.apply().then(fillLists);
   });
   $('sizeButton').addEventListener('click', close);
   size.addEventListener('input', () => { style.size = Number(size.value); applyStyle(); });
